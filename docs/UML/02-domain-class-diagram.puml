@@ -2,134 +2,203 @@
 skinparam classAttributeIconSize 0
 skinparam shadowing false
 hide empty members
-abstract class KnowledgeNode {
-  +Id: Guid
-  +Title: string
-  +Summary: string
-  +Domain: DomainKind
-  +Difficulty: DifficultyLevel
-  +Rename(title: string): void
-  +UpdateSummary(summary: string): void
-  +{abstract} GetDisplaySummary(): string
-}
-class QuestionNode {
-  +QuestionText: string
-  +LearningObjective: string
-  +GetDisplaySummary(): string
-}
-class ConceptNode {
-  +Definition: string
-  +GetDisplaySummary(): string
-}
-class HypothesisNode {
-  +Claim: string
-  +UncertaintyNote: string
-  +GetDisplaySummary(): string
-}
-class EvidenceNode {
-  +EvidenceDescription: string
-  +Strength: EvidenceStrength
-  +GetDisplaySummary(): string
-}
-KnowledgeNode <|-- QuestionNode
-KnowledgeNode <|-- ConceptNode
-KnowledgeNode <|-- HypothesisNode
-KnowledgeNode <|-- EvidenceNode
 
-class KnowledgeRelation {
-  +Id: Guid
-  +RelationType: RelationType
-  +Label: string
-}
-KnowledgeNode "1" <-- "0..*" KnowledgeRelation : source
-KnowledgeNode "1" <-- "0..*" KnowledgeRelation : target
+package "KozmikAtlas.Domain.Entities" {
+  abstract class KnowledgeNode {
+    +Id: Guid
+    +Title: string
+    +Summary: string
+    +Domain: DomainKind
+    +Difficulty: DifficultyLevel
+    +Tags: string
+    +CreatedAt: DateTime
+    +UpdatedAt: DateTime
+    +{abstract} NodeTypeName: string
+    +{abstract} EpistemicStatus: KnowledgeEpistemicStatus
+    +Rename(title: string): void
+    +UpdateSummary(summary: string): void
+    +UpdateMetadata(domain, difficulty, tags): void
+    +GetTagList(): IReadOnlyList<string>
+    +{abstract} GetDisplaySummary(): string
+    +{abstract} GetEpistemicBanner(): string
+  }
 
-class Source {
-  +Id: Guid
-  +Title: string
-  +Publisher: string
-  +Url: Uri
-  +AccessedAt: DateTime
-  +ReliabilityNote: string
+  class QuestionNode {
+    +QuestionText: string
+    +LearningObjective: string
+    +WhatWeKnow: string
+    +WhatWeDoNotKnow: string
+    +UpdateQuestionDetails(...): void
+    +GetDisplaySummary(): string
+    +GetEpistemicBanner(): string
+  }
+
+  class ConceptNode {
+    +Definition: string
+    +KeyTakeaway: string
+    +UpdateConceptDetails(...): void
+    +GetDisplaySummary(): string
+    +GetEpistemicBanner(): string
+  }
+
+  class HypothesisNode {
+    +Claim: string
+    +UncertaintyNote: string
+    +FalsifiabilityNote: string
+    +UpdateHypothesisDetails(...): void
+    +GetDisplaySummary(): string
+    +GetEpistemicBanner(): string
+  }
+
+  class EvidenceNode {
+    +EvidenceDescription: string
+    +Strength: EvidenceStrength
+    +MethodologyNote: string
+    +UpdateEvidenceDetails(...): void
+    +GetDisplaySummary(): string
+    +GetEpistemicBanner(): string
+  }
+
+  KnowledgeNode <|-- QuestionNode
+  KnowledgeNode <|-- ConceptNode
+  KnowledgeNode <|-- HypothesisNode
+  KnowledgeNode <|-- EvidenceNode
+
+  class KnowledgeRelation {
+    +Id: Guid
+    +SourceNodeId: Guid
+    +TargetNodeId: Guid
+    +RelationType: RelationType
+    +Label: string
+    +Update(relationType, label): void
+  }
+
+  class Source {
+    +Id: Guid
+    +Title: string
+    +AuthorOrOrganization: string
+    +Publisher: string
+    +Url: string
+    +PublishedAt: DateTime?
+    +AccessedAt: DateTime
+    +ReliabilityNote: string
+    +Update(...): void
+  }
+
+  class EvidenceSource {
+    +EvidenceNodeId: Guid
+    +SourceId: Guid
+    +Note: string
+    +UpdateNote(note): void
+  }
+
+  class ExplorationPath {
+    +Id: Guid
+    +Title: string
+    +Description: string
+    +Domain: DomainKind?
+    +Difficulty: DifficultyLevel
+    +Status: PathStatus
+    +EstimatedMinutes: int
+    +StrategyName: string
+    +AddStep(...): PathStep
+    +ReplaceSteps(...): void
+    +Publish(): void
+    +Archive(): void
+  }
+
+  class PathStep {
+    +PathId: Guid
+    +StepOrder: int
+    +NodeId: Guid
+    +IsOptional: bool
+    +Prompt: string
+  }
+
+  class ExplorerProfile {
+    +Id: Guid
+    +DisplayName: string
+    +Rename(displayName): void
+  }
+
+  class NodeProgress {
+    +Id: Guid
+    +Status: ProgressStatus
+    +LastViewedAt: DateTime?
+    +CompletedAt: DateTime?
+    +CurrentState: INodeProgressState
+    +MarkInProgress(utcNow?): void
+    +MarkCompleted(utcNow?): void
+    +Reset(utcNow?): void
+  }
+
+  class Bookmark {
+    +Id: Guid
+    +CreatedAt: DateTime
+  }
+
+  class JournalEntry {
+    +Id: Guid
+    +Title: string
+    +Body: string
+    +CreatedAt: DateTime
+    +UpdatedAt: DateTime
+    +Update(title, body, nodeId): void
+  }
 }
-class EvidenceSource {
-  +EvidenceNodeId: Guid
-  +SourceId: Guid
-  +Note: string
-}
+
+KnowledgeNode "1" <-- "0..*" KnowledgeRelation : SourceNode
+KnowledgeNode "1" <-- "0..*" KnowledgeRelation : TargetNode
 EvidenceNode "1" -- "0..*" EvidenceSource
 Source "1" -- "0..*" EvidenceSource
-
-class ExplorationPath {
-  +Id: Guid
-  +Title: string
-  +Description: string
-  +Status: PathStatus
-  +Publish(): void
-  +Archive(): void
-}
-class PathStep {
-  +StepOrder: int
-  +IsOptional: bool
-  +Prompt: string
-}
 ExplorationPath "1" *-- "1..*" PathStep
-KnowledgeNode "1" <-- "0..*" PathStep : chosen node
-
-class ExplorerProfile {
-  +Id: Guid
-  +DisplayName: string
-}
-class NodeProgress {
-  +Id: Guid
-  +Status: ProgressStatus
-  +LastViewedAt: DateTime?
-  +CompletedAt: DateTime?
-  +MarkInProgress(): void
-  +MarkCompleted(): void
-}
-class Bookmark {
-  +Id: Guid
-  +CreatedAt: DateTime
-}
-class JournalEntry {
-  +Id: Guid
-  +Title: string
-  +Body: string
-  +CreatedAt: DateTime
-  +UpdatedAt: DateTime
-}
+KnowledgeNode "1" <-- "0..*" PathStep : Node
 ExplorerProfile "1" -- "0..*" NodeProgress
 ExplorerProfile "1" -- "0..*" Bookmark
 ExplorerProfile "1" -- "0..*" JournalEntry
 KnowledgeNode "1" -- "0..*" NodeProgress
 KnowledgeNode "1" -- "0..*" Bookmark
-KnowledgeNode "0..1" -- "0..*" JournalEntry : about
+KnowledgeNode "0..1" -- "0..*" JournalEntry : optional
 
-interface IExplorationStrategy {
-  +Name: string
-  +BuildPath(candidates, preferences): ExplorationPath
-}
-class CuriosityFirstStrategy
-class BalancedLearningStrategy
-IExplorationStrategy <|.. CuriosityFirstStrategy
-IExplorationStrategy <|.. BalancedLearningStrategy
+package "Domain Patterns" {
+  interface IKnowledgeNodeFactory <<Factory>> {
+    +Create(spec: KnowledgeNodeCreationSpec): KnowledgeNode
+  }
+  class KnowledgeNodeFactory
+  IKnowledgeNodeFactory <|.. KnowledgeNodeFactory
+  KnowledgeNodeFactory ..> KnowledgeNode : creates
 
-interface IKnowledgeRepository {
-  +GetWithSourcesAsync(id): Task<KnowledgeNode>
-  +SearchAsync(criteria): Task<IReadOnlyList<KnowledgeNode>>
-}
-class EfKnowledgeRepository
-IKnowledgeRepository <|.. EfKnowledgeRepository
+  interface IExplorationStrategy <<Strategy>> {
+    +Key: string
+    +Name: string
+    +Description: string
+    +BuildPath(candidates, relations, preferences): ExplorationPath
+  }
+  class CuriosityFirstStrategy
+  class BalancedLearningStrategy
+  IExplorationStrategy <|.. CuriosityFirstStrategy
+  IExplorationStrategy <|.. BalancedLearningStrategy
 
-interface IAiGuide {
-  +ExplainAsync(nodeId, question): Task<AiAnswer>
+  interface INodeProgressState <<State>> {
+    +Status: ProgressStatus
+    +DisplayName: string
+    +RecommendedAction: string
+    +MarkInProgress(ctx, utcNow): INodeProgressState
+    +MarkCompleted(ctx, utcNow): INodeProgressState
+    +Reset(ctx, utcNow): INodeProgressState
+  }
+  class NotStartedState
+  class InProgressState
+  class CompletedState
+  INodeProgressState <|.. NotStartedState
+  INodeProgressState <|.. InProgressState
+  INodeProgressState <|.. CompletedState
+  NodeProgress --> INodeProgressState : delegates to
 }
-class AiGuideService
-IAiGuide <|.. AiGuideService
-note right of KnowledgeNode
-EF Core TPH eşlemesi değerlendirilecek.
-Domain nesneleri geçerli durumlarını
-koruyan metotlarla değiştirilecek.
+
+note bottom of KnowledgeNode
+EF Core 8 TPH (Table-Per-Hierarchy) eşlemesi
+AtlasDbContext içinde "NodeType" ayrımcısıyla
+gerçekleştirilmiş ve entegrasyon testleriyle doğrulanmıştır.
 end note
 @enduml

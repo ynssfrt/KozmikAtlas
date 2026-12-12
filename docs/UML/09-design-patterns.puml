@@ -1,0 +1,106 @@
+@startuml
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+hide empty members
+title Kozmik Atlas — GoF ve Mimari Tasarım Kalıpları Haritası (YTM)
+
+package "1. Yaratımsal (Creational) — Factory Pattern" #EEF2FF {
+  interface IKnowledgeNodeFactory {
+    +Create(spec: KnowledgeNodeCreationSpec): KnowledgeNode
+  }
+  class KnowledgeNodeFactory
+  abstract class KnowledgeNode
+  IKnowledgeNodeFactory <|.. KnowledgeNodeFactory
+  KnowledgeNodeFactory ..> KnowledgeNode : instantiates\n(Question/Concept/Hypothesis/Evidence)
+}
+
+package "2. Yapısal (Structural) — Adapter & Decorator Chain" #ECFDF5 {
+  interface IAiTextGenerator {
+    +ProviderName: string
+    +GenerateAsync(context, ct): Task<AiGeneratorResult>
+    +TestConnectionAsync(settings, ct): Task<AiConnectionTestResult>
+  }
+  class GeminiAiTextGenerator <<Adapter>> {
+    -HttpClient
+    -IUserSettingsStore
+  }
+  class LoggingAiTextGeneratorDecorator <<Decorator>> {
+    -_inner: IAiTextGenerator
+    -_logger: IAppLogger
+  }
+  class CachingAiTextGeneratorDecorator <<Decorator>> {
+    -_inner: IAiTextGenerator
+    -_cache: ConcurrentDictionary
+  }
+  IAiTextGenerator <|.. GeminiAiTextGenerator
+  IAiTextGenerator <|.. LoggingAiTextGeneratorDecorator
+  IAiTextGenerator <|.. CachingAiTextGeneratorDecorator
+  CachingAiTextGeneratorDecorator o--> LoggingAiTextGeneratorDecorator : wraps
+  LoggingAiTextGeneratorDecorator o--> GeminiAiTextGenerator : wraps
+}
+
+package "3. Yapısal (Structural) — Facade Pattern" #F0F9FF {
+  interface IAtlasFacade {
+    +Exploration: ExplorationService
+    +Management: KnowledgeManagementService
+    +Progress: ProgressService
+    +AiGuide: IAiGuide
+    +AiGenerator: IAiTextGenerator
+    +Reports: ReportService
+    +Settings: IUserSettingsStore
+    +Events: IExplorationEventPublisher
+  }
+  class AtlasFacade
+  class MainForm
+  IAtlasFacade <|.. AtlasFacade
+  MainForm --> IAtlasFacade : single entry point
+}
+
+package "4. Davranışsal (Behavioral) — Strategy Pattern" #FFFBEB {
+  interface IExplorationStrategy {
+    +Key: string
+    +Name: string
+    +BuildPath(candidates, relations, preferences): ExplorationPath
+  }
+  class CuriosityFirstStrategy
+  class BalancedLearningStrategy
+  class ExplorationService
+  IExplorationStrategy <|.. CuriosityFirstStrategy
+  IExplorationStrategy <|.. BalancedLearningStrategy
+  ExplorationService o--> "*" IExplorationStrategy
+}
+
+package "5. Davranışsal (Behavioral) — State Pattern" #FEF2F2 {
+  interface INodeProgressState {
+    +Status: ProgressStatus
+    +MarkInProgress(ctx, utcNow): INodeProgressState
+    +MarkCompleted(ctx, utcNow): INodeProgressState
+    +Reset(ctx, utcNow): INodeProgressState
+  }
+  class NotStartedState
+  class InProgressState
+  class CompletedState
+  class NodeProgress
+  INodeProgressState <|.. NotStartedState
+  INodeProgressState <|.. InProgressState
+  INodeProgressState <|.. CompletedState
+  NodeProgress --> INodeProgressState : CurrentState
+}
+
+package "6. Davranışsal (Behavioral) — Observer Pattern" #F5F3FF {
+  interface IExplorationEventPublisher {
+    +Subscribe(observer)
+    +Unsubscribe(observer)
+    +Publish(ev)
+  }
+  interface IExplorationObserver {
+    +OnEvent(ev: ExplorationEvent)
+  }
+  class ExplorationEventBus
+  class AuditLoggingObserver
+  IExplorationEventPublisher <|.. ExplorationEventBus
+  IExplorationObserver <|.. AuditLoggingObserver
+  IExplorationObserver <|.. MainForm
+  ExplorationEventBus o--> "*" IExplorationObserver : notifies
+}
+@enduml

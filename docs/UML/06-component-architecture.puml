@@ -1,45 +1,81 @@
 @startuml
 skinparam componentStyle rectangle
 skinparam shadowing false
-package "Kozmik Atlas" {
-  [WinForms UI\nDevExpress Controls] as UI
-  package "Application" {
+
+package "Kozmik Atlas (Katmanlı Modüler Monolit)" {
+  package "KozmikAtlas.WinForms (UI)" {
+    [MainForm\n(INavigationHost, IExplorationObserver)] as Main
+    [DashboardView / SearchExplorerView\nNodeDetailView / AtlasMapView (DiagramControl)] as ExploreUI
+    [RoutesView / PersonalTraceView\nReportSummaryView (ChartControl)] as JourneyUI
+    [HypothesisCompareView / AiGuideView\nContentManagementView / Dialogs] as AnalysisUI
+  }
+
+  package "KozmikAtlas.Application" {
+    [IAtlasFacade / AtlasFacade <<Facade>>] as Facade
     [ExplorationService] as Explore
     [KnowledgeManagementService] as Manage
     [ProgressService] as Progress
-    [AiGuideService] as AIService
+    [AiGuideService (IAiGuide)] as AIService
     [ReportService] as Report
+    [ExplorationEventBus <<Observer>>] as EventBus
   }
-  package "Domain" {
-    [KnowledgeNode hierarchy] as Nodes
-    [Relations / Sources / Paths] as Core
-    [Domain Rules] as Rules
+
+  package "KozmikAtlas.Domain" {
+    [KnowledgeNode Hierarchy\n(Question/Concept/Hypothesis/Evidence)] as Nodes
+    [Relations / Sources / Paths / Profile] as Core
+    [KnowledgeNodeFactory <<Factory>>] as Factory
+    [IExplorationStrategy <<Strategy>>\n(CuriosityFirst / BalancedLearning)] as Strategy
+    [INodeProgressState <<State>>\n(NotStarted / InProgress / Completed)] as State
   }
-  package "Infrastructure" {
-    [EF Core Repositories] as Repo
-    database "SQLite DB" as DB
-    [AI Provider Adapter] as Adapter
-    [Seed / Migration / Settings] as Bootstrap
+
+  package "KozmikAtlas.Infrastructure" {
+    [EfKnowledgeRepository\nEfPersonalExplorationRepository <<Repository>>] as Repo
+    [AtlasDbContext + AtlasSeeder\n(EF Core 8 TPH)] as Bootstrap
+    database "SQLite\n(%LocalAppData%/KozmikAtlas/atlas.db)" as DB
+    [CachingAiTextGeneratorDecorator\nLoggingAiTextGeneratorDecorator <<Decorator>>] as Decorators
+    [GeminiAiTextGenerator <<Adapter>>] as Adapter
+    [AuditLoggingObserver <<Observer>>] as AuditObs
+    [JsonUserSettingsStore / FileAppLogger] as Config
   }
 }
-cloud "External AI Provider" as ExternalAI
-UI --> Explore
-UI --> Manage
-UI --> Progress
-UI --> AIService
-UI --> Report
+
+cloud "Google Gemini API\n(HTTPS + x-goog-api-key)" as ExternalAI
+
+Main --> Facade
+Main ..> EventBus : subscribes
+ExploreUI --> Facade
+JourneyUI --> Facade
+AnalysisUI --> Facade
+
+Facade --> Explore
+Facade --> Manage
+Facade --> Progress
+Facade --> AIService
+Facade --> Report
+Facade --> EventBus
+Facade --> Config
+
 Explore --> Nodes
-Explore --> Core
-Manage --> Rules
-Progress --> Rules
-AIService --> Nodes
-AIService --> Adapter
-Repo ..> Nodes : maps/persists
-Repo --> DB
-Bootstrap --> DB
+Explore --> Strategy
+Manage --> Factory
+Manage --> EventBus
+Progress --> State
+Progress --> EventBus
+AIService --> Decorators
+AIService --> EventBus
+
+Decorators --> Adapter : wraps
 Adapter --> ExternalAI : HTTPS
-note bottom of UI
-Formlar doğrudan DbContext veya HTTP
-çağrısı yapmaz.
+Adapter --> Config
+
+Repo --> Bootstrap
+Bootstrap --> DB
+AuditObs ..> EventBus : observes
+AuditObs --> Config
+
+note bottom of Main
+NFR-05 (otomatik testle doğrulanır):
+WinForms formları doğrudan DbContext
+veya HttpClient çağrısı yapmaz.
 end note
 @enduml

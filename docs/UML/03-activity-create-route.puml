@@ -1,25 +1,28 @@
 @startuml
 skinparam shadowing false
 start
-:Kullanıcı alan ve rota tercihi seçer;
-:Uygulama tercihleri doğrular;
+:Gezgin RoutesView üzerinden strateji, alan,\nzorluk ve adım sayısını seçer;
+:ExplorationService.GenerateDraftPathAsync(strategyKey, preferences);
+:ExplorationPreferences doğrulanır\n(MaxSteps 2..12);
 if (Tercihler geçerli mi?) then (Evet)
-  :İlgili düğümleri ve ilişkileri yükle;
-  :Seçili IExplorationStrategy ile adayları sırala;
-  if (Yeterli bağlantılı düğüm var mı?) then (Evet)
-    :Durumu Draft olan ExplorationPath oluştur;
-    :Kullanıcıya adımları göster;
-    if (Kullanıcı rotayı kaydediyor mu?) then (Evet)
-      :Rota ve PathStep kayıtlarını transaction ile kaydet;
-      :Başarı ve ilk adımı göster;
+  :IKnowledgeRepository ile düğümleri ve\nilişkileri yükle;
+  :Seçilen IExplorationStrategy uygulamasını çalıştır\n(CuriosityFirstStrategy / BalancedLearningStrategy);
+  if (Ölçütlere uygun düğüm var mı?) then (Evet)
+    :Durumu Draft olan ExplorationPath taslağı üret;
+    :RoutesView'da adım listesini ve rehber notlarını göster;
+    if (Gezgin "Taslağı Kaydet"e basıyor mu?) then (Evet)
+      :KnowledgeManagementService.SavePathAsync(req);
+      :ExplorationPath.Publish() ile adım bütünlüğünü doğrula;
+      :EfKnowledgeRepository transaction ile\nExplorationPaths + PathSteps kaydet;
+      :Kayıtlı rotalar listesini yenile ve başarı mesajı göster;
     else (Hayır)
-      :Taslağı geçici olarak göster;
+      :Taslağı geçici önizleme olarak tut;
     endif
   else (Hayır)
-    :Alternatif alan/filtre öner;
+    :DomainValidationException -> Türkçe uyarı göster\nve alternatif filtre öner;
   endif
 else (Hayır)
-  :Anlaşılır doğrulama mesajı göster;
+  :Anlaşılır Türkçe doğrulama mesajı göster;
 endif
 stop
 @enduml

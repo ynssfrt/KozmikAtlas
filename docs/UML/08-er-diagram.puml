@@ -3,87 +3,123 @@ hide methods
 hide stereotypes
 skinparam linetype ortho
 skinparam shadowing false
-entity "KnowledgeNode" as Node {
-  * Id : GUID
+
+entity "KnowledgeNodes (TPH)" as Node {
+  * Id : GUID <<PK>>
   --
-  Title : string
-  Summary : string
-  Domain : enum
-  NodeType : discriminator
+  * Title : varchar(200)
+  * Summary : varchar(2000)
+  * Domain : int (DomainKind)
+  * Difficulty : int (DifficultyLevel)
+  Tags : varchar(500)
+  * NodeType : varchar (Question|Concept|Hypothesis|Evidence)
+  * CreatedAt : datetime (UTC)
+  * UpdatedAt : datetime (UTC)
+  -- Subtype Columns --
+  QuestionText / LearningObjective / WhatWeKnow / WhatWeDoNotKnow
+  Definition / KeyTakeaway
+  Claim / UncertaintyNote / FalsifiabilityNote
+  EvidenceDescription / Strength / MethodologyNote
 }
-entity "KnowledgeRelation" as Rel {
-  * Id : GUID
+
+entity "KnowledgeRelations" as Rel {
+  * Id : GUID <<PK>>
   --
-  SourceNodeId : GUID
-  TargetNodeId : GUID
-  RelationType : enum
+  * SourceNodeId : GUID <<FK, UQ1>>
+  * TargetNodeId : GUID <<FK, UQ1>>
+  * RelationType : int <<UQ1>>
+  * Label : varchar(150)
+  * CreatedAt : datetime
 }
-entity "Source" as Source {
-  * Id : GUID
+
+entity "Sources" as Source {
+  * Id : GUID <<PK>>
   --
-  Title : string
-  Url : string
-  AccessedAt : datetime
+  * Title : varchar(300)
+  * AuthorOrOrganization : varchar(200)
+  * Publisher : varchar(200)
+  * Url : varchar(1000)
+  PublishedAt : datetime?
+  * AccessedAt : datetime
+  ReliabilityNote : varchar(500)
 }
-entity "EvidenceSource" as ES {
-  * EvidenceNodeId : GUID
-  * SourceId : GUID
+
+entity "EvidenceSources" as ES {
+  * EvidenceNodeId : GUID <<PK, FK>>
+  * SourceId : GUID <<PK, FK>>
   --
-  Note : string
+  Note : varchar(500)
 }
-entity "ExplorationPath" as Path {
-  * Id : GUID
+
+entity "ExplorationPaths" as Path {
+  * Id : GUID <<PK>>
   --
-  Title : string
-  Status : enum
+  * Title : varchar(200)
+  * Description : varchar(1500)
+  Domain : int?
+  * Difficulty : int
+  * Status : int (PathStatus)
+  * EstimatedMinutes : int
+  StrategyName : varchar(120)
+  * CreatedAt : datetime
+  * UpdatedAt : datetime
 }
-entity "PathStep" as Step {
-  * PathId : GUID
-  * StepOrder : int
+
+entity "PathSteps" as Step {
+  * PathId : GUID <<PK, FK, UQ1>>
+  * StepOrder : int <<PK>>
   --
-  NodeId : GUID
-  IsOptional : bool
+  * NodeId : GUID <<FK, UQ1>>
+  * IsOptional : bool
+  Prompt : varchar(500)
 }
-entity "ExplorerProfile" as Profile {
-  * Id : GUID
+
+entity "ExplorerProfiles" as Profile {
+  * Id : GUID <<PK>>
   --
-  DisplayName : string
+  * DisplayName : varchar(120)
+  * CreatedAt : datetime
 }
-entity "NodeProgress" as Progress {
-  * Id : GUID
+
+entity "NodeProgresses" as Progress {
+  * Id : GUID <<PK>>
   --
-  ProfileId : GUID
-  NodeId : GUID
-  Status : enum
+  * ProfileId : GUID <<FK, UQ1>>
+  * NodeId : GUID <<FK, UQ1>>
+  * Status : int (ProgressStatus)
+  LastViewedAt : datetime?
+  CompletedAt : datetime?
 }
-entity "Bookmark" as Bookmark {
-  * Id : GUID
+
+entity "Bookmarks" as Bookmark {
+  * Id : GUID <<PK>>
   --
-  ProfileId : GUID
-  NodeId : GUID
+  * ProfileId : GUID <<FK, UQ1>>
+  * NodeId : GUID <<FK, UQ1>>
+  * CreatedAt : datetime
 }
-entity "JournalEntry" as Journal {
-  * Id : GUID
+
+entity "JournalEntries" as Journal {
+  * Id : GUID <<PK>>
   --
-  ProfileId : GUID
-  NodeId : GUID?
-  Body : text
+  * ProfileId : GUID <<FK>>
+  NodeId : GUID? <<FK, SetNull>>
+  * Title : varchar(200)
+  * Body : varchar(5000)
+  * CreatedAt : datetime
+  * UpdatedAt : datetime
 }
-Node ||--o{ Rel : source
-Node ||--o{ Rel : target
-Node ||--o{ ES
-Source ||--o{ ES
-Path ||--|{ Step
-Node ||--o{ Step
-Profile ||--o{ Progress
-Node ||--o{ Progress
-Profile ||--o{ Bookmark
-Node ||--o{ Bookmark
-Profile ||--o{ Journal
-Node |o--o{ Journal
-note bottom of Node
-QuestionNode, ConceptNode,
-HypothesisNode and EvidenceNode are
-subtypes represented by NodeType (TPH).
-end note
+
+Node ||--o{ Rel : SourceNode (Cascade)
+Node ||--o{ Rel : TargetNode (Cascade)
+Node ||--o{ ES : EvidenceNode (Cascade)
+Source ||--o{ ES : Source (Cascade)
+Path ||--|{ Step : Steps (Cascade)
+Node ||--o{ Step : Node (Cascade)
+Profile ||--o{ Progress : Cascade
+Node ||--o{ Progress : Cascade
+Profile ||--o{ Bookmark : Cascade
+Node ||--o{ Bookmark : Cascade
+Profile ||--o{ Journal : Cascade
+Node |o--o{ Journal : SetNull (notlar korunur)
 @enduml

@@ -1,33 +1,56 @@
 @startuml
 skinparam shadowing false
 autonumber
-actor Gezgin
-boundary "QuestionDetailForm" as UI
-control "AiGuideService" as App
-interface "IKnowledgeRepository" as Repo
-interface "IAiTextGenerator" as Provider
-entity "AtlasDbContext / SQLite" as DB
-cloud "Harici AI API" as API
 
-Gezgin -> UI: Seçili soru için açıklama iste
-UI -> App: ExplainAsync(nodeId, userQuestion)
-App -> Repo: GetWithSourcesAsync(nodeId)
-Repo -> DB: Düğüm + ilişkili kaynakları sorgula
-DB --> Repo: Düğüm ve kaynak metaverisi
-Repo --> App: KnowledgeContext
-App -> App: Kaynak bağlamı ve belirsizlik notlarını hazırla
-App -> Provider: GenerateAsync(context, question)
-Provider -> API: HTTPS isteği (anahtar yerel ayardan)
-alt Başarılı yanıt
-  API --> Provider: Üretilen metin
-  Provider --> App: AiDraft
-  App -> App: Yanıt biçimi / kaynak listesi kontrolü
-  App --> UI: AiAnswer + kaynaklar + uyarı
-  UI --> Gezgin: Yanıtı ve kaynak bağlantılarını göster
-else Anahtar/bağlantı/limit hatası
-  API --> Provider: Hata veya zaman aşımı
-  Provider --> App: AiUnavailable sonucu
-  App --> UI: Kullanıcı dostu hata ve tekrar deneme bilgisi
-  UI --> Gezgin: Temel keşif özellikleri kullanılabilir kalır
+actor Gezgin
+boundary "AiGuideView" as UI
+control "IAtlasFacade / AiGuideService" as App
+interface "IKnowledgeRepository" as Repo
+participant "CachingAiTextGeneratorDecorator" as Cache <<Decorator>>
+participant "LoggingAiTextGeneratorDecorator" as LogDec <<Decorator>>
+participant "GeminiAiTextGenerator" as Adapter <<Adapter>>
+participant "ExplorationEventBus" as Bus <<Observer>>
+entity "AtlasDbContext / SQLite" as DB
+cloud "Google Gemini API\n(generativelanguage.googleapis.com)" as API
+
+Gezgin -> UI: Bağlam düğümü seçip soru sor
+UI -> App: ExplainAsync(nodeId, userQuestion, ct)
+App -> Repo: GetWithSourcesAsync(nodeId) + GetSourcesForNodeAsync(nodeId)
+Repo -> DB: Düğüm, ilişkiler ve doğrulanabilir kaynakları sorgula
+DB --> Repo: Düğüm + kaynak metaverisi
+Repo --> App: AiPromptContext (kaynak ve belirsizlik bağlamı)
+
+App -> Cache: GenerateAsync(context, ct)
+alt Önbellekte geçerli yanıt varsa (TTL <= 10 dk)
+  Cache --> App: Önbellekteki AiGeneratorResult
+else Önbellekte yok
+  Cache -> LogDec: GenerateAsync(context, ct)
+  LogDec -> Adapter: GenerateAsync(context, ct)
+  Adapter -> Adapter: JsonUserSettingsStore'dan API anahtarı ve modeli oku
+  alt API anahtarı yapılandırılmış
+    Adapter -> API: HTTPS POST (Header: x-goog-api-key)
+    alt Başarılı yanıt (HTTP 200)
+      API --> Adapter: Gemini JSON yanıtı
+      Adapter --> LogDec: AiGeneratorResult(IsSuccess=true)
+      LogDec -> LogDec: Süre ve model telemetrisini güvenli logla
+      LogDec --> Cache: AiGeneratorResult
+      Cache -> Cache: Başarılı yanıtı belleğe önbellekle
+      Cache --> App: AiGeneratorResult
+    else Hata / Kota (429) / Zaman Aşımı / Ağ Hatası
+      API --> Adapter: Hata kodu veya timeout
+      Adapter --> LogDec: AiGeneratorResult(IsSuccess=false, Türkçe hata)
+      LogDec -> LogDec: Hata kodunu logla (anahtar maskeli)
+      LogDec --> Cache: Hata sonucu (önbelleğe alınmaz)
+      Cache --> App: AiGeneratorResult(IsSuccess=false)
+    end
+  else API anahtarı yok
+    Adapter --> LogDec: AiGeneratorResult(MISSING_API_KEY)
+    LogDec --> Cache: AiGeneratorResult(MISSING_API_KEY)
+    Cache --> App: AiGeneratorResult(MISSING_API_KEY)
+  end
 end
+
+App -> Bus: Publish(AiGuidanceGeneratedEvent)
+App --> UI: AiAnswer + Doğrulanabilir Kaynaklar + Epistemik Uyarı
+UI --> Gezgin: Yanıtı, kaynak bağlantıları ve "Günlüğe Kaydet" seçeneğiyle göster
 @enduml

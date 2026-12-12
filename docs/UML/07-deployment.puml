@@ -1,27 +1,35 @@
 @startuml
 skinparam shadowing false
-node "Kullanıcının Windows bilgisayarı" as PC {
-  artifact "Kozmik Atlas Setup / Publish" as Installer
-  node ".NET Windows Desktop Runtime\n(self-contained ise paket içinde)" as Runtime
-  node "Uygulama klasörü" as AppDir {
+
+node "Kullanıcının Windows Bilgisayarı (win-x64)" as PC {
+  artifact "Kozmik Atlas Publish / Setup" as Installer
+  node ".NET 8 Windows Desktop Runtime\n(net8.0-windows)" as Runtime
+  node "Uygulama Klasörü" as AppDir {
     artifact "KozmikAtlas.WinForms.exe" as EXE
-    artifact "DevExpress bileşenleri" as DX
-    artifact "Uygulama DLL'leri" as DLL
+    artifact "DevExpress 26.1.6 Bileşenleri\n(Grid, Diagram, Charts, WXI Skins)" as DX
+    artifact "KozmikAtlas.Domain / Application / Infrastructure DLL" as DLL
   }
-  database "%LocalAppData%/KozmikAtlas/atlas.db" as LocalDB
-  folder "%LocalAppData%/KozmikAtlas/Settings" as Settings
-  folder "%LocalAppData%/KozmikAtlas/Logs" as Logs
+  database "%LocalAppData%\\KozmikAtlas\\atlas.db\n(SQLite + EF Core 8)" as LocalDB
+  file "%LocalAppData%\\KozmikAtlas\\Settings\\settings.json\n(Gemini API Anahtarı, Model, Tema)" as Settings
+  folder "%LocalAppData%\\KozmikAtlas\\Logs\\app-*.log\n(Anahtar Maskeli Günlükler)" as Logs
 }
-cloud "İsteğe bağlı dış AI API'si" as AI
+
+cloud "Google Gemini API\n(generativelanguage.googleapis.com)" as AI
+
 Installer --> AppDir : kurar / yayımlar
 EXE --> Runtime
-EXE --> LocalDB : EF Core / SQLite
-EXE --> Settings : yerel sağlayıcı yapılandırması
-EXE --> Logs : hata/teşhis
-EXE ..> AI : HTTPS; anahtar yerel yapılandırmadan
+EXE --> DX
+EXE --> DLL
+EXE --> LocalDB : ilk açılışta oluşturur\nve 52 düğümü tohumlar
+EXE --> Settings : yerel yapılandırma
+EXE --> Logs : AuditLoggingObserver & FileAppLogger
+EXE ..> AI : HTTPS POST\n(x-goog-api-key header)
+
 note right of AI
-API anahtarı setup/EXE/repoya
-sabit yazılmaz. Sağlayıcı kurulumu
-ve olası kullanım maliyeti açıklanır.
+NFR-06 Anahtar Güvenliği:
+Gemini API anahtarı kaynak koda,
+Git geçmişine veya kurulum paketine
+asla gömülmez. Anahtar girilmeden de
+tüm çevrimdışı keşif akışları çalışır.
 end note
 @enduml

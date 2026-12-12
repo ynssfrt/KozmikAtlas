@@ -3,25 +3,30 @@ left to right direction
 skinparam packageStyle rectangle
 skinparam shadowing false
 skinparam actorStyle awesome
+
 actor "Gezgin" as Explorer
 actor "İçerik Düzenleyici" as Curator
-actor "Yapay Zekâ Servisi" as AI
-rectangle "Kozmik Atlas" {
-  usecase "Keşif alanı seç" as UC1
-  usecase "Soru / düğüm incele" as UC2
-  usecase "Kaynakları görüntüle" as UC3
-  usecase "Bilgi haritasında gezin" as UC4
-  usecase "Ara ve filtrele" as UC5
-  usecase "Keşif rotası oluştur / aç" as UC6
-  usecase "İlerlemeyi kaydet" as UC7
-  usecase "Yer imi ve kişisel not yönet" as UC8
-  usecase "Hipotezleri karşılaştır" as UC9
-  usecase "AI rehberine soru sor" as UC10
-  usecase "Keşif özetini görüntüle" as UC11
-  usecase "Düğüm ve ilişkileri CRUD yönet" as UC12
-  usecase "Kaynakları yönet" as UC13
+actor "Google Gemini API" as AI
+
+rectangle "Kozmik Atlas (WinForms + DevExpress)" {
+  usecase "Keşif alanı seç (DashboardView)" as UC1
+  usecase "Soru / düğüm ayrıntısını incele (NodeDetailView)" as UC2
+  usecase "Doğrulanabilir kaynakları görüntüle" as UC3
+  usecase "2B bilgi haritasında gezin ve filtrele (AtlasMapView)" as UC4
+  usecase "Ara ve etiket/tür/zorluk filtrele (SearchExplorerView)" as UC5
+  usecase "Strateji ile keşif rotası üret / aç (RoutesView)" as UC6
+  usecase "İlerleme durumunu güncelle (NodeProgress State)" as UC7
+  usecase "Yer imi ve kişisel günlük yönet (PersonalTraceView)" as UC8
+  usecase "Hipotez ve kanıtları karşılaştır (HypothesisCompareView)" as UC9
+  usecase "AI rehberine bağlamlı soru sor (AiGuideView)" as UC10
+  usecase "Gemini API ayarı ve canlı bağlantı testi (AiSettingsDialog)" as UC15
+  usecase "Grafikli keşif özetini görüntüle (ReportSummaryView)" as UC11
+  usecase "Koyu / Açık tema tercihini değiştir" as UC16
+  usecase "Düğüm ve ilişkileri CRUD yönet (ContentManagementView)" as UC12
+  usecase "Kaynak ve kanıt bağlantılarını yönet" as UC13
   usecase "Keşif rotalarını yönet" as UC14
 }
+
 Explorer --> UC1
 Explorer --> UC2
 Explorer --> UC4
@@ -32,13 +37,22 @@ Explorer --> UC8
 Explorer --> UC9
 Explorer --> UC10
 Explorer --> UC11
+Explorer --> UC15
+Explorer --> UC16
 UC2 .> UC3 : <<include>>
+UC10 .> UC3 : <<include>>
+
 Curator --> UC12
 Curator --> UC13
 Curator --> UC14
+
 AI --> UC10
+AI --> UC15
+
 note bottom of Curator
 MVP'de roller mantıksal sorumluluklardır;
-zorunlu bir giriş/hesap sistemi öngörülmez.
+zorunlu giriş/hesap sistemi yoktur.
+Tüm kişisel veriler %LocalAppData%\KozmikAtlas
+altında yerel olarak saklanır.
 end note
 @enduml

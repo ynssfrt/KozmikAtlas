@@ -1,13 +1,26 @@
 @startuml
 skinparam shadowing false
-[*] --> NotStarted
-NotStarted --> InProgress : düğüm açılır / ilerlemeye başla
-InProgress --> Completed : tamamlandı olarak işaretle
-Completed --> InProgress : yeniden incele / durumu geri al
-InProgress --> NotStarted : ilerlemeyi sıfırla [onaylandı]
-Completed --> NotStarted : ilerlemeyi sıfırla [onaylandı]
-note right of Completed
-CompletedAt atanır.
-Durum değişikliği yerel DB'ye kaydedilir.
+
+[*] --> NotStartedState : new NodeProgress(id, profileId, nodeId)
+
+state "NotStartedState\n(ProgressStatus.NotStarted)" as NotStartedState
+state "InProgressState\n(ProgressStatus.InProgress)" as InProgressState
+state "CompletedState\n(ProgressStatus.Completed)" as CompletedState
+
+NotStartedState --> InProgressState : MarkInProgress(utcNow)\n[düğüm açılır / Sürüyor seçilir]
+NotStartedState --> CompletedState : MarkCompleted(utcNow)\n[doğrudan Tamamlandı seçilir]
+InProgressState --> CompletedState : MarkCompleted(utcNow)\n[CompletedAt = utcNow atanır]
+CompletedState --> InProgressState : MarkInProgress(utcNow)\n[yeniden açılır, CompletedAt = null]
+InProgressState --> NotStartedState : Reset(utcNow) [onaylandı]
+CompletedState --> NotStartedState : Reset(utcNow) [onaylandı,\nCompletedAt = null]
+
+note right of CompletedState
+GoF State Pattern:
+NodeProgress.CurrentState üzerinden
+INodeProgressState (NotStartedState,
+InProgressState, CompletedState) nesneleri
+durum geçişlerini ve önerilen eylemi yönetir.
+Değişiklik SQLite'a kaydedilir ve
+NodeProgressChangedEvent yayınlanır.
 end note
 @enduml

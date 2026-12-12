@@ -29,14 +29,20 @@ src/
 | Kavram | Projedeki somut kullanım | Neden anlamlı? |
 |---|---|---|
 | Sınıf/nesne | `KnowledgeNode`, `Source`, `ExplorationPath`, `JournalEntry` | Gerçek alan kavramlarını temsil eder. |
-| Kapsülleme | `Rename`, `UpdateSummary`, `Publish` gibi metotlarda doğrulama; setter'ların kontrol edilmesi | Geçersiz nesne durumunu engeller. |
+| Kapsülleme | `Rename`, `UpdateSummary`, `Publish` gibi metotlarda doğrulama; `private/protected set` | Geçersiz nesne durumunu engeller. |
 | Kalıtım | Soyut `KnowledgeNode`; türev `QuestionNode`, `ConceptNode`, `HypothesisNode`, `EvidenceNode` | Ortak kimlik/açıklama davranışı paylaşılır, türe özgü içerik ayrılır. |
-| Çok biçimlilik | `KnowledgeNode.GetDisplaySummary()` türev sınıflarda farklı davranır | UI her düğümü türüne göre `if` zinciri kurmadan sunabilir. |
-| Arayüz | `IExplorationStrategy`, `IAiGuide`, `IKnowledgeRepository` | Servisler somut sağlayıcılardan ayrılır, test edilebilir. |
-| Çok biçimlilik/Strategy | `CuriosityFirstStrategy`, `BalancedLearningStrategy` | Aynı rota üretim çağrısı farklı algoritmalarla çalışır. |
-| Generic koleksiyonlar | `IReadOnlyList<KnowledgeNode>`, `List<PathStep>`, sözlük/indeks koleksiyonları | Harita, rotalar ve ilişkiler üzerinde tip güvenli çalışma sağlar. |
-| İstisna yönetimi | EF/AI servis sınırlarında yakalanan hatalar, validation sonuçları | Program çökmeden kullanıcıya anlaşılır mesaj verir. |
-| Katmanlı mimari | UI -> Application -> Domain; Infrastructure arayüzleri uygular | UI, veri erişimi ve dış API bağımlılıkları ayrılır. |
+| Çok biçimlilik | `KnowledgeNode.GetDisplaySummary()` ve `GetEpistemicBanner()` türev sınıflarda farklı davranır | UI her düğümü türüne göre `if` zinciri kurmadan sunabilir. |
+| Factory Kalıbı | `IKnowledgeNodeFactory` / `KnowledgeNodeFactory` | 4 somut düğüm türünün doğrulamalı üretimini merkezileştirir. |
+| Strategy Kalıbı | `IExplorationStrategy` → `CuriosityFirstStrategy`, `BalancedLearningStrategy` | Aynı rota üretim çağrısı farklı algoritmalarla çalışır. |
+| State Kalıbı | `INodeProgressState` → `NotStartedState`, `InProgressState`, `CompletedState` | `NodeProgress` durum geçişlerini ve zaman damgası kurallarını kapsüller. |
+| Adapter + Decorator | `GeminiAiTextGenerator` ← `LoggingAiTextGeneratorDecorator` ← `CachingAiTextGeneratorDecorator` | Dış Gemini API'yi uyarlar; üstüne önbellek ve güvenli telemetri ekler. |
+| Facade Kalıbı | `IAtlasFacade` / `AtlasFacade` | WinForms `MainForm`'a tek tutarlı alt sistem giriş noktası sunar. |
+| Observer Kalıbı | `IExplorationEventPublisher` (`ExplorationEventBus`) → `AuditLoggingObserver`, `MainForm` | İlerleme/yer imi/CRUD/AI olaylarını gevşek bağlı yayar. |
+| Generic koleksiyonlar | `IReadOnlyList<KnowledgeNode>`, `List<PathStep>`, `ConcurrentDictionary` | Harita, rotalar, ilişkiler ve AI önbelleğinde tip güvenli çalışma sağlar. |
+| İstisna yönetimi | `DomainValidationException`, `OperationResult<T>`, EF/AI hata yakalama | Program çökmeden kullanıcıya anlaşılır Türkçe mesaj verir. |
+| Katmanlı mimari | UI → Application → Domain; Infrastructure arayüzleri uygular | UI, veri erişimi ve dış API bağımlılıkları ayrılır (NFR-05 testiyle korunur). |
+
+Ayrıntılı GoF katalogu, ADR kayıtları ve diyagram eşleştirmesi için bkz. `docs/07-tasarim-kaliplari-ve-adr.md` ve `docs/UML/09-design-patterns.puml`.
 
 **Önemli:** Kalıtım yalnızca OOP puanı için yapay biçimde eklenmeyecek. Her düğüm tipi gerçek anlam taşımalı ve kendi davranışını göstermelidir. `KnowledgeNode` için EF Core TPH eşlemesi değerlendirilebilir; gerçek migration/test aşamasında doğrulanacaktır.
 

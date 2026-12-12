@@ -19,4 +19,5 @@
 | NFR-02 | `%LocalAppData%\KozmikAtlas\atlas.db` (EF Core + SQLite) | `SqliteIntegrationTests` (yeni `ServiceProvider` ile yeniden açılış doğrulaması) |
 | NFR-03 | `DomainValidationException` ve Türkçe hata mesajları | `DomainAndOopTests` & `SqliteIntegrationTests` |
 | NFR-04/06 | `JsonUserSettingsStore`, `FileAppLogger` (anahtar maskeleme), `.gitignore` | `AiGuideAndArchitectureTests.FileAppLogger_Redacts_Gemini_ApiKeys_From_Logs` |
-| NFR-05 | Katmanlı çözüm; UI projesi `DbContext`/`HttpClient` kullanmaz | `AiGuideAndArchitectureTests.Nfr05_WinForms_Views_And_Dialogs_Do_Not_Reference_DbContext_Or_HttpClient_Directly` |
+| NFR-05 | Katmanlı çözüm; `IAtlasFacade`; UI projesi `DbContext`/`HttpClient` kullanmaz | `AiGuideAndArchitectureTests.Nfr05_WinForms_Views_And_Dialogs_Do_Not_Reference_DbContext_Or_HttpClient_Directly` |
+| YTM-DP | GoF Tasarım Kalıpları: Factory, Strategy, State, Adapter, Decorator, Facade, Observer (`docs/07-tasarim-kaliplari-ve-adr.md`, `docs/UML/09-design-patterns.puml`) | `DesignPatternsTests` (5 kapsamlı birim/entegrasyon testi) |
