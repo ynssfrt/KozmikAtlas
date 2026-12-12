@@ -23,12 +23,13 @@ KozmikAtlas.sln
 ## Öne Çıkan Özellikler (MVP)
 
 - **Dört Keşif Alanı ve 52 Kürasyonlu Düğüm:** 20 ana soru, 12 temel kavram, 10 bilimsel hipotez, 10 kanıt, 16 doğrulanabilir bilimsel kaynak, 60+ yönlü ilişki ve 4 hazır keşif rotası.
-- **2B Etkileşimli Bilgi Haritası (`DevExpress DiagramControl`):** Renk kodlu düğümler, yönlü ilişki okları, Sugiyama/Ağaç otomatik yerleşimi, odak düğüm çevresi filtresi ve çift tıkla ayrıntıya geçiş.
+- **Zengin Kartlı Arayüz ve Koyu/Açık Tema:** DevExpress `WXI` / `WXI Darkness` tema geçişi (kalıcı yerel tercih), Düğüm Ayrıntısında renk kodlu epistemik bilgi kartları, tıklanabilir etiket rozetleri ve alan ilerleme çubukları.
+- **2B Etkileşimli Bilgi Haritası (`DevExpress DiagramControl`):** Renk kodlu düğümler, yönlü ilişki okları, Sugiyama/Ağaç otomatik yerleşimi, harita içi canlı arama, düğüm türü filtreleri, odak düğüm çevresi ve çift tıkla ayrıntıya geçiş.
 - **Strateji Tabanlı Rota Üretimi (`IExplorationStrategy`):** `CuriosityFirstStrategy` (Merak Odaklı) ve `BalancedLearningStrategy` (Dengeli Öğrenme) stratejileriyle taslak üretme ve veritabanına kaydetme.
-- **Hipotez / Kanıt / Kaynak Karşılaştırması:** İki hipotezin iddiası, belirsizlik notu, sınanabilirliği, destekleyen/sorgulayan kanıtları ve kaynaklarının yan yana incelenmesi.
-- **Kişisel Keşif İzi:** İlerleme durum makinesi (`Başlatılmadı` / `Sürüyor` / `Tamamlandı`), yer imleri, düğüme bağlı veya genel kişisel günlük notları ve keşif özet raporu.
+- **Hipotez / Kanıt / Kaynak Karşılaştırması:** Tek tıkla hazır bilimsel tartışma çiftleri (`Şişme vs Döngüsel`, `Karanlık Madde vs MOND`, `RNA vs Hidrotermal`, `GNWT vs IIT`) ve destekleyen/sorgulayan kanıt kartları.
+- **Kişisel Keşif İzi ve Grafikli Rapor (`DevExpress ChartControl`):** İlerleme durum makinesi, yer imleri, günlük notları ve alan bazlı yığılmış çubuk grafik + ilerleme çubuklu keşif özeti.
 - **Doğrulamalı CRUD Yönetimi:** Düğüm, ilişki, kaynak (ve kanıt-kaynak bağı) ile rota ekleme/düzenleme/silme; silme öncesi bağımlılık özeti uyarısı.
-- **Bağlamlı Google Gemini AI Rehberi:** Seçili düğüm ve kayıtlı kaynak bağlamıyla açıklama ve takip sorusu üretimi; kaynak uydurmayı engelleyen bağlam kısıtı, iptal/yeniden deneme ve API anahtarı olmadan kesintisiz çevrimdışı keşif.
+- **Bağlamlı Google Gemini AI Rehberi:** Seçili düğüm ve kaynak bağlamıyla açıklama/takip sorusu üretimi, **Canlı Bağlantı Testi**, yanıtı panoya kopyalama veya tek tıkla kişisel günlüğe kaydetme ve API anahtarı olmadan kesintisiz çevrimdışı keşif.
 
 ## Çalıştırma ve Geliştirme
 

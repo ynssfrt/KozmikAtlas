@@ -1,4 +1,6 @@
+using DevExpress.XtraCharts;
 using DevExpress.XtraEditors;
+using DevExpress.XtraEditors.Repository;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using KozmikAtlas.Application.DTOs;
@@ -14,24 +16,29 @@ public sealed class ReportSummaryView : XtraUserControl
     private readonly INavigationHost _nav;
 
     private readonly TableLayoutPanel _kpiPanel = new();
+    private readonly ChartControl _domainChart = new();
     private readonly GridControl _domainGrid = new();
     private readonly GridView _domainView = new();
     private readonly GridControl _completedGrid = new();
     private readonly GridView _completedView = new();
     private readonly GridControl _pathsGrid = new();
     private readonly GridView _pathsView = new();
+    private readonly RepositoryItemProgressBar _progressRepo = new();
+
+    private DiscoveryReportDto? _lastReport;
 
     public ReportSummaryView(ReportService reportService, INavigationHost nav)
     {
         _reportService = reportService;
         _nav = nav;
         InitializeLayout();
+        AtlasTheme.ThemeChanged += ApplyThemeColors;
+        ApplyThemeColors();
     }
 
     private void InitializeLayout()
     {
         Dock = DockStyle.Fill;
-        BackColor = AtlasTheme.SurfaceBg;
         Padding = new Padding(16);
 
         var root = new TableLayoutPanel
@@ -40,9 +47,9 @@ public sealed class ReportSummaryView : XtraUserControl
             ColumnCount = 1,
             RowCount = 3
         };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 110));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 42));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 58));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 108));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 48));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 52));
 
         _kpiPanel.Dock = DockStyle.Fill;
         _kpiPanel.ColumnCount = 5;
@@ -50,14 +57,40 @@ public sealed class ReportSummaryView : XtraUserControl
         for (var i = 0; i < 5; i++)
             _kpiPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20));
 
-        var grpDomain = new GroupControl { Text = "Keşif Alanlarına Göre İlerleme Özeti", Dock = DockStyle.Fill, Margin = new Padding(0, 10, 0, 8) };
+        // Middle Row: DevExpress ChartControl (Left) + Domain Progress Grid with ProgressBars (Right)
+        var midSplit = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 1,
+            Margin = new Padding(0, 10, 0, 8)
+        };
+        midSplit.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52));
+        midSplit.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48));
+
+        var grpChart = new GroupControl { Text = "Keşif Alanlarına Göre İlerleme Grafiği (DevExpress ChartControl)", Dock = DockStyle.Fill, Margin = new Padding(0, 0, 6, 0) };
+        _domainChart.Dock = DockStyle.Fill;
+        _domainChart.BorderOptions.Visibility = DevExpress.Utils.DefaultBoolean.False;
+        grpChart.Controls.Add(_domainChart);
+
+        var grpDomain = new GroupControl { Text = "Alan Bazlı Tamamlanma Tablosu", Dock = DockStyle.Fill, Margin = new Padding(6, 0, 0, 0) };
         _domainGrid.Dock = DockStyle.Fill;
         _domainGrid.MainView = _domainView;
         _domainGrid.ViewCollection.Add(_domainView);
+        _domainGrid.RepositoryItems.Add(_progressRepo);
+        _progressRepo.ShowTitle = true;
+        _progressRepo.PercentView = true;
+        _progressRepo.Maximum = 100;
+        _progressRepo.Minimum = 0;
         _domainView.OptionsBehavior.Editable = false;
         _domainView.OptionsView.ShowGroupPanel = false;
+        _domainView.RowHeight = 30;
         grpDomain.Controls.Add(_domainGrid);
 
+        midSplit.Controls.Add(grpChart, 0, 0);
+        midSplit.Controls.Add(grpDomain, 1, 0);
+
+        // Bottom Row: Completed Nodes + Saved Routes
         var bottomSplit = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
         bottomSplit.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52));
         bottomSplit.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48));
@@ -87,33 +120,47 @@ public sealed class ReportSummaryView : XtraUserControl
         bottomSplit.Controls.Add(grpPaths, 1, 0);
 
         root.Controls.Add(_kpiPanel, 0, 0);
-        root.Controls.Add(grpDomain, 0, 1);
+        root.Controls.Add(midSplit, 0, 1);
         root.Controls.Add(bottomSplit, 0, 2);
 
         Controls.Add(root);
     }
 
+    private void ApplyThemeColors()
+    {
+        BackColor = AtlasTheme.SurfaceBg;
+        if (_lastReport is not null)
+        {
+            RenderKpis(_lastReport);
+            RenderChart(_lastReport);
+        }
+    }
+
     public async Task RefreshDataAsync()
     {
-        var report = await _reportService.GetDiscoveryReportAsync();
-        RenderKpis(report);
+        _lastReport = await _reportService.GetDiscoveryReportAsync();
+        RenderKpis(_lastReport);
+        RenderChart(_lastReport);
 
-        _domainGrid.DataSource = report.DomainBreakdown.Select(d => new
-        {
-            Alan = d.DomainName,
-            ToplamDüğüm = d.TotalNodes,
-            Tamamlanan = d.CompletedNodes,
-            Süren = d.InProgressNodes,
-            TamamlanmaOranı = $"%{d.CompletionPercent:0.#}"
-        }).ToList();
+        _domainGrid.DataSource = _lastReport.DomainBreakdown.Select(d => new DomainTableRow(
+            d.DomainName,
+            d.TotalNodes,
+            d.CompletedNodes,
+            d.InProgressNodes,
+            (int)Math.Round(d.CompletionPercent))).ToList();
         _domainView.PopulateColumns();
+        if (_domainView.Columns["Tamamlanma"] is { } pctCol)
+        {
+            pctCol.ColumnEdit = _progressRepo;
+            pctCol.Width = 130;
+        }
 
-        _completedGrid.DataSource = report.CompletedNodeList.Select(n => new CompletedRow(
+        _completedGrid.DataSource = _lastReport.CompletedNodeList.Select(n => new CompletedRow(
             n.Id, n.NodeTypeName, n.DomainName, n.Title, n.DifficultyName)).ToList();
         _completedView.PopulateColumns();
         if (_completedView.Columns["Id"] is { } cId) cId.Visible = false;
 
-        _pathsGrid.DataSource = report.SavedPaths.Select(p => new
+        _pathsGrid.DataSource = _lastReport.SavedPaths.Select(p => new
         {
             Rota = p.Title,
             Alan = p.DomainName,
@@ -122,6 +169,47 @@ public sealed class ReportSummaryView : XtraUserControl
             Durum = p.StatusName
         }).ToList();
         _pathsView.PopulateColumns();
+    }
+
+    private void RenderChart(DiscoveryReportDto report)
+    {
+        _domainChart.Series.Clear();
+        _domainChart.Titles.Clear();
+
+        var completedSeries = new Series("Tamamlandı", ViewType.StackedBar);
+        var inProgressSeries = new Series("Sürüyor", ViewType.StackedBar);
+        var remainingSeries = new Series("Keşfedilmedi", ViewType.StackedBar);
+
+        foreach (var d in report.DomainBreakdown)
+        {
+            var remaining = Math.Max(0, d.TotalNodes - d.CompletedNodes - d.InProgressNodes);
+            completedSeries.Points.Add(new SeriesPoint(d.DomainName, d.CompletedNodes));
+            inProgressSeries.Points.Add(new SeriesPoint(d.DomainName, d.InProgressNodes));
+            remainingSeries.Points.Add(new SeriesPoint(d.DomainName, remaining));
+        }
+
+        completedSeries.View.Color = AtlasTheme.EvidenceColor;
+        inProgressSeries.View.Color = AtlasTheme.ConceptColor;
+        remainingSeries.View.Color = AtlasTheme.IsDark ? Color.FromArgb(55, 68, 95) : Color.FromArgb(203, 213, 225);
+
+        _domainChart.Series.AddRange(new[] { completedSeries, inProgressSeries, remainingSeries });
+        _domainChart.BackColor = AtlasTheme.CardBg;
+
+        if (_domainChart.Diagram is XYDiagram diagram)
+        {
+            diagram.DefaultPane.BackColor = AtlasTheme.CardBg;
+            diagram.AxisX.Label.TextColor = AtlasTheme.TextPrimary;
+            diagram.AxisY.Label.TextColor = AtlasTheme.TextMuted;
+            diagram.AxisY.NumericScaleOptions.GridSpacing = 2;
+            diagram.AxisY.NumericScaleOptions.AutoGrid = false;
+        }
+
+        _domainChart.Legend.Visibility = DevExpress.Utils.DefaultBoolean.True;
+        _domainChart.Legend.AlignmentHorizontal = LegendAlignmentHorizontal.Center;
+        _domainChart.Legend.AlignmentVertical = LegendAlignmentVertical.BottomOutside;
+        _domainChart.Legend.Direction = LegendDirection.LeftToRight;
+        _domainChart.Legend.TextColor = AtlasTheme.TextPrimary;
+        _domainChart.Legend.BackColor = AtlasTheme.CardBg;
     }
 
     private void RenderKpis(DiscoveryReportDto r)
@@ -135,7 +223,7 @@ public sealed class ReportSummaryView : XtraUserControl
             ("Devam Eden Keşif", r.InProgressNodes.ToString(), AtlasTheme.ConceptColor),
             ("Yer İmi", r.BookmarkCount.ToString(), AtlasTheme.HypothesisColor),
             ("Günlük Notu", r.JournalEntryCount.ToString(), AtlasTheme.QuestionColor),
-            ("Kayıtlı Rota", $"{r.CompletedPaths} / {r.TotalPaths} bitti", AtlasTheme.NavyPrimary)
+            ("Kayıtlı Rota", $"{r.CompletedPaths} / {r.TotalPaths} bitti", AtlasTheme.TealAccent)
         };
 
         for (var i = 0; i < items.Length; i++)
@@ -146,7 +234,7 @@ public sealed class ReportSummaryView : XtraUserControl
                 Dock = DockStyle.Fill,
                 Margin = new Padding(i == 0 ? 0 : 6, 0, i == items.Length - 1 ? 0 : 6, 0)
             };
-            card.Appearance.BackColor = Color.White;
+            card.Appearance.BackColor = AtlasTheme.CardBg;
             card.Appearance.Options.UseBackColor = true;
 
             var stripe = new Panel { Dock = DockStyle.Top, Height = 5, BackColor = color };
@@ -165,5 +253,6 @@ public sealed class ReportSummaryView : XtraUserControl
         _kpiPanel.ResumeLayout();
     }
 
+    private sealed record DomainTableRow(string Alan, int Toplam, int Tamamlanan, int Süren, int Tamamlanma);
     private sealed record CompletedRow(Guid Id, string Tür, string Alan, string Başlık, string Zorluk);
 }

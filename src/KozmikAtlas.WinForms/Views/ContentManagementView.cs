@@ -42,6 +42,7 @@ public sealed class ContentManagementView : XtraUserControl
         _managementService = managementService;
         _nav = nav;
         InitializeLayout();
+        AtlasTheme.ThemeChanged += () => BackColor = AtlasTheme.SurfaceBg;
     }
 
     private void InitializeLayout()

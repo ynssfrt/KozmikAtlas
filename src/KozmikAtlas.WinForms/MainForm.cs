@@ -1,6 +1,7 @@
 using DevExpress.XtraBars.Navigation;
 using DevExpress.XtraEditors;
 using KozmikAtlas.Application.Abstractions;
+using KozmikAtlas.Application.DTOs;
 using KozmikAtlas.Application.Services;
 using KozmikAtlas.Domain.Enums;
 using KozmikAtlas.WinForms.Dialogs;
@@ -16,12 +17,16 @@ public sealed class MainForm : XtraForm, INavigationHost
     private readonly KnowledgeManagementService _managementService;
     private readonly ProgressService _progressService;
     private readonly IAiGuide _aiGuide;
+    private readonly IAiTextGenerator _aiGenerator;
     private readonly ReportService _reportService;
     private readonly IUserSettingsStore _settingsStore;
 
+    private readonly Panel _topBar = new();
+    private readonly Panel _statusBar = new();
     private readonly AccordionControl _sidebar = new();
     private readonly Panel _contentHost = new();
     private readonly TextEdit _txtQuickSearch = new();
+    private readonly SimpleButton _btnThemeToggle = new();
     private readonly LabelControl _lblStatus = new();
 
     private readonly DashboardView _dashboardView;
@@ -40,6 +45,7 @@ public sealed class MainForm : XtraForm, INavigationHost
         KnowledgeManagementService managementService,
         ProgressService progressService,
         IAiGuide aiGuide,
+        IAiTextGenerator aiGenerator,
         ReportService reportService,
         IUserSettingsStore settingsStore)
     {
@@ -47,6 +53,7 @@ public sealed class MainForm : XtraForm, INavigationHost
         _managementService = managementService;
         _progressService = progressService;
         _aiGuide = aiGuide;
+        _aiGenerator = aiGenerator;
         _reportService = reportService;
         _settingsStore = settingsStore;
 
@@ -56,35 +63,33 @@ public sealed class MainForm : XtraForm, INavigationHost
         _mapView = new AtlasMapView(_explorationService, this);
         _routesView = new RoutesView(_explorationService, _managementService, _progressService, this);
         _compareView = new HypothesisCompareView(_explorationService, this);
-        _aiGuideView = new AiGuideView(_aiGuide, _explorationService, _settingsStore, this);
+        _aiGuideView = new AiGuideView(_aiGuide, _aiGenerator, _explorationService, _progressService, _settingsStore, this);
         _personalTraceView = new PersonalTraceView(_progressService, _explorationService, this);
         _reportView = new ReportSummaryView(_reportService, this);
         _contentMgmtView = new ContentManagementView(_explorationService, _managementService, this);
 
         InitializeShell();
+        AtlasTheme.ThemeChanged += ApplyShellTheme;
+        ApplyShellTheme();
         Shown += async (_, _) => await OpenDashboardAsync();
     }
 
     private void InitializeShell()
     {
         Text = "Kozmik Atlas — Büyük Sorulara Kişisel Bir Keşif Yolculuğu";
-        Size = new Size(1380, 840);
-        MinimumSize = new Size(1100, 680);
+        Size = new Size(1400, 860);
+        MinimumSize = new Size(1120, 680);
         StartPosition = FormStartPosition.CenterScreen;
 
         // Top Bar
-        var topBar = new Panel
-        {
-            Dock = DockStyle.Top,
-            Height = 56,
-            BackColor = AtlasTheme.NavyPrimary,
-            Padding = new Padding(16, 10, 16, 10)
-        };
+        _topBar.Dock = DockStyle.Top;
+        _topBar.Height = 58;
+        _topBar.Padding = new Padding(16, 10, 16, 10);
 
         var lblBrand = new LabelControl
         {
             Text = "✦ KOZMİK ATLAS",
-            Location = new Point(16, 14)
+            Location = new Point(16, 15)
         };
         lblBrand.Appearance.Font = new Font("Segoe UI", 13.5f, FontStyle.Bold);
         lblBrand.Appearance.ForeColor = Color.White;
@@ -92,14 +97,50 @@ public sealed class MainForm : XtraForm, INavigationHost
         var lblSubtitle = new LabelControl
         {
             Text = "Büyük sorulara kişisel keşif rehberi",
-            Location = new Point(185, 19)
+            Location = new Point(185, 20)
         };
         lblSubtitle.Appearance.Font = AtlasTheme.CaptionFont;
         lblSubtitle.Appearance.ForeColor = Color.FromArgb(165, 195, 225);
 
-        _txtQuickSearch.Size = new Size(280, 26);
-        _txtQuickSearch.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        _txtQuickSearch.Location = new Point(topBar.Width - 465, 15);
+        var topRight = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Right,
+            Width = 600,
+            FlowDirection = FlowDirection.RightToLeft,
+            WrapContents = false,
+            Padding = new Padding(0, 5, 6, 0),
+            BackColor = Color.Transparent
+        };
+
+        var btnAiSettings = new SimpleButton
+        {
+            Text = "⚙ Gemini Ayarları",
+            Size = new Size(148, 28),
+            Margin = new Padding(8, 0, 0, 0)
+        };
+        btnAiSettings.Appearance.BackColor = Color.FromArgb(13, 122, 122);
+        btnAiSettings.Appearance.ForeColor = Color.White;
+        btnAiSettings.Appearance.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
+        btnAiSettings.Appearance.Options.UseBackColor = true;
+        btnAiSettings.Appearance.Options.UseForeColor = true;
+        btnAiSettings.Click += (_, _) =>
+        {
+            using var dlg = new AiSettingsDialog(_settingsStore, _aiGenerator);
+            if (dlg.ShowDialog(this) == DialogResult.OK)
+                ShowStatus("Google Gemini API ayarları yerel klasöre kaydedildi.");
+        };
+
+        _btnThemeToggle.Size = new Size(125, 28);
+        _btnThemeToggle.Margin = new Padding(8, 0, 0, 0);
+        _btnThemeToggle.Appearance.BackColor = Color.FromArgb(40, 58, 92);
+        _btnThemeToggle.Appearance.ForeColor = Color.White;
+        _btnThemeToggle.Appearance.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
+        _btnThemeToggle.Appearance.Options.UseBackColor = true;
+        _btnThemeToggle.Appearance.Options.UseForeColor = true;
+        _btnThemeToggle.Click += async (_, _) => await ToggleThemeAsync();
+
+        _txtQuickSearch.Size = new Size(260, 26);
+        _txtQuickSearch.Margin = new Padding(0, 1, 0, 0);
         _txtQuickSearch.Properties.NullValuePrompt = "Hızlı arama (Enter)...";
         _txtQuickSearch.KeyDown += async (_, e) =>
         {
@@ -110,26 +151,8 @@ public sealed class MainForm : XtraForm, INavigationHost
             }
         };
 
-        var btnAiSettings = new SimpleButton
-        {
-            Text = "⚙ Gemini AI Ayarları",
-            Size = new Size(160, 28),
-            Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(topBar.Width - 175, 14)
-        };
-        btnAiSettings.Appearance.BackColor = AtlasTheme.TealAccent;
-        btnAiSettings.Appearance.ForeColor = Color.White;
-        btnAiSettings.Appearance.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
-        btnAiSettings.Appearance.Options.UseBackColor = true;
-        btnAiSettings.Appearance.Options.UseForeColor = true;
-        btnAiSettings.Click += (_, _) =>
-        {
-            using var dlg = new AiSettingsDialog(_settingsStore);
-            if (dlg.ShowDialog(this) == DialogResult.OK)
-                ShowStatus("Google Gemini API ayarları yerel klasöre kaydedildi.");
-        };
-
-        topBar.Controls.AddRange(new Control[] { lblBrand, lblSubtitle, _txtQuickSearch, btnAiSettings });
+        topRight.Controls.AddRange(new Control[] { btnAiSettings, _btnThemeToggle, _txtQuickSearch });
+        _topBar.Controls.AddRange(new Control[] { topRight, lblBrand, lblSubtitle });
 
         // Left Sidebar (DevExpress AccordionControl)
         _sidebar.Dock = DockStyle.Left;
@@ -163,27 +186,40 @@ public sealed class MainForm : XtraForm, INavigationHost
         _sidebar.ExpandAll();
 
         // Status Bar
-        var statusBar = new Panel
-        {
-            Dock = DockStyle.Bottom,
-            Height = 28,
-            BackColor = Color.FromArgb(236, 241, 248),
-            Padding = new Padding(12, 5, 12, 4)
-        };
+        _statusBar.Dock = DockStyle.Bottom;
+        _statusBar.Height = 28;
+        _statusBar.Padding = new Padding(12, 5, 12, 4);
         _lblStatus.Dock = DockStyle.Fill;
         _lblStatus.Appearance.Font = AtlasTheme.CaptionFont;
-        _lblStatus.Appearance.ForeColor = AtlasTheme.TextPrimary;
         _lblStatus.Text = $"Hazır • Yerel SQLite DB: {_settingsStore.GetDatabaseFilePath()}";
-        statusBar.Controls.Add(_lblStatus);
+        _statusBar.Controls.Add(_lblStatus);
 
         // Content Host
         _contentHost.Dock = DockStyle.Fill;
-        _contentHost.BackColor = AtlasTheme.SurfaceBg;
 
         Controls.Add(_contentHost);
         Controls.Add(_sidebar);
-        Controls.Add(topBar);
-        Controls.Add(statusBar);
+        Controls.Add(_topBar);
+        Controls.Add(_statusBar);
+    }
+
+    private void ApplyShellTheme()
+    {
+        _topBar.BackColor = AtlasTheme.NavyPrimary;
+        _statusBar.BackColor = AtlasTheme.StatusBarBg;
+        _lblStatus.Appearance.ForeColor = AtlasTheme.TextPrimary;
+        _contentHost.BackColor = AtlasTheme.SurfaceBg;
+        _btnThemeToggle.Text = AtlasTheme.IsDark ? "☀ Açık Tema" : "☾ Koyu Tema";
+    }
+
+    private async Task ToggleThemeAsync()
+    {
+        var nextDark = !AtlasTheme.IsDark;
+        AtlasTheme.ApplyTheme(nextDark);
+
+        var current = await _settingsStore.LoadAiSettingsAsync();
+        await _settingsStore.SaveAiSettingsAsync(current with { IsDarkTheme = nextDark });
+        ShowStatus(nextDark ? "Koyu Kozmik tema etkinleştirildi." : "Açık tema etkinleştirildi.");
     }
 
     private static AccordionControlElement CreateNavGroup(string text)
@@ -228,10 +264,10 @@ public sealed class MainForm : XtraForm, INavigationHost
         await _nodeDetailView.LoadNodeAsync(nodeId);
     }
 
-    public async Task OpenSearchAsync(DomainKind? domain = null, string? query = null)
+    public async Task OpenSearchAsync(DomainKind? domain = null, string? query = null, string? tag = null)
     {
         ShowView(_searchView);
-        await _searchView.SearchWithPresetAsync(domain, query);
+        await _searchView.SearchWithPresetAsync(domain, query, tag);
     }
 
     public async Task OpenMapAsync(DomainKind? domain = null, Guid? focusNodeId = null, bool neighborhoodOnly = false)
@@ -279,6 +315,6 @@ public sealed class MainForm : XtraForm, INavigationHost
     public void ShowStatus(string message, bool isError = false)
     {
         _lblStatus.Text = message;
-        _lblStatus.Appearance.ForeColor = isError ? Color.FromArgb(185, 28, 28) : AtlasTheme.TextPrimary;
+        _lblStatus.Appearance.ForeColor = isError ? AtlasTheme.ChallengeColor : AtlasTheme.TextPrimary;
     }
 }

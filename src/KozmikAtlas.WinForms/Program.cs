@@ -1,10 +1,10 @@
-using DevExpress.LookAndFeel;
 using DevExpress.Skins;
 using DevExpress.UserSkins;
 using DevExpress.XtraEditors;
 using KozmikAtlas.Application.Abstractions;
 using KozmikAtlas.Infrastructure;
 using KozmikAtlas.Infrastructure.Persistence;
+using KozmikAtlas.WinForms.Theme;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace KozmikAtlas.WinForms;
@@ -19,7 +19,6 @@ internal static class Program
         WindowsFormsSettings.SetDPIAware();
         BonusSkins.Register();
         SkinManager.EnableFormSkins();
-        UserLookAndFeel.Default.SetSkinStyle(SkinStyle.WXI);
 
         var services = new ServiceCollection();
         services.AddKozmikAtlasServices();
@@ -27,6 +26,11 @@ internal static class Program
 
         using var serviceProvider = services.BuildServiceProvider();
         var logger = serviceProvider.GetRequiredService<IAppLogger>();
+
+        // Apply saved Light/Dark theme preference before creating forms
+        var settingsStore = serviceProvider.GetRequiredService<IUserSettingsStore>();
+        var savedSettings = settingsStore.LoadAiSettingsAsync().GetAwaiter().GetResult();
+        AtlasTheme.ApplyTheme(savedSettings.IsDarkTheme);
 
         System.Windows.Forms.Application.ThreadException += (_, args) =>
         {

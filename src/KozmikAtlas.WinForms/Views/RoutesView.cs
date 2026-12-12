@@ -47,6 +47,7 @@ public sealed class RoutesView : XtraUserControl
         _progressService = progressService;
         _nav = nav;
         InitializeLayout();
+        AtlasTheme.ThemeChanged += () => BackColor = AtlasTheme.SurfaceBg;
     }
 
     private void InitializeLayout()

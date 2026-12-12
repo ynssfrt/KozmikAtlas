@@ -72,6 +72,10 @@ public interface IAiTextGenerator
     Task<AiGeneratorResult> GenerateAsync(
         AiPromptContext context,
         CancellationToken cancellationToken = default);
+
+    Task<AiConnectionTestResult> TestConnectionAsync(
+        AiSettingsDto settingsToTest,
+        CancellationToken cancellationToken = default);
 }
 
 public interface IUserSettingsStore

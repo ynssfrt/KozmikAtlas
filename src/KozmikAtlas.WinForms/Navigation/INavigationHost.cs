@@ -6,7 +6,7 @@ public interface INavigationHost
 {
     Task OpenDashboardAsync();
     Task OpenNodeDetailAsync(Guid nodeId);
-    Task OpenSearchAsync(DomainKind? domain = null, string? query = null);
+    Task OpenSearchAsync(DomainKind? domain = null, string? query = null, string? tag = null);
     Task OpenMapAsync(DomainKind? domain = null, Guid? focusNodeId = null, bool neighborhoodOnly = false);
     Task OpenRoutesAsync(Guid? pathId = null, Guid? seedStartingNodeId = null);
     Task OpenHypothesisCompareAsync(Guid? leftHypothesisId = null, Guid? rightHypothesisId = null);

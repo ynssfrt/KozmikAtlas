@@ -35,6 +35,7 @@ public sealed class PersonalTraceView : XtraUserControl
         _explorationService = explorationService;
         _nav = nav;
         InitializeLayout();
+        AtlasTheme.ThemeChanged += () => BackColor = AtlasTheme.SurfaceBg;
     }
 
     private void InitializeLayout()

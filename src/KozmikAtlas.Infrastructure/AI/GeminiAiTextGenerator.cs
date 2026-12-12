@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -23,6 +24,76 @@ public sealed class GeminiAiTextGenerator : IAiTextGenerator
     }
 
     public string ProviderName => "Google Gemini";
+
+    public async Task<AiConnectionTestResult> TestConnectionAsync(
+        AiSettingsDto settingsToTest,
+        CancellationToken cancellationToken = default)
+    {
+        var model = string.IsNullOrWhiteSpace(settingsToTest.ModelName)
+            ? "gemini-2.5-flash"
+            : settingsToTest.ModelName.Trim();
+
+        if (!settingsToTest.HasApiKey)
+        {
+            return new AiConnectionTestResult(
+                false,
+                "Test için önce bir Google Gemini API anahtarı girin.",
+                model,
+                0);
+        }
+
+        var sw = Stopwatch.StartNew();
+        var endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent";
+        var payload = new
+        {
+            contents = new[]
+            {
+                new { role = "user", parts = new[] { new { text = "Yalnızca 'Hazır' yaz." } } }
+            },
+            generationConfig = new { temperature = 0.0, maxOutputTokens = 16 }
+        };
+
+        var timeout = settingsToTest.TimeoutSeconds is < 5 or > 120 ? 15 : settingsToTest.TimeoutSeconds;
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(timeout));
+
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+            request.Headers.Add("x-goog-api-key", settingsToTest.ApiKey.Trim());
+            request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+
+            using var response = await _httpClient.SendAsync(request, timeoutCts.Token);
+            sw.Stop();
+
+            if (response.IsSuccessStatusCode)
+            {
+                return new AiConnectionTestResult(
+                    true,
+                    $"Bağlantı başarılı! Google Gemini ({model}) {sw.ElapsedMilliseconds} ms içinde yanıt verdi.",
+                    model,
+                    sw.ElapsedMilliseconds);
+            }
+
+            var mapped = MapHttpError(response.StatusCode, model);
+            return new AiConnectionTestResult(
+                false,
+                mapped.UserFriendlyError ?? $"HTTP {(int)response.StatusCode} hatası.",
+                model,
+                sw.ElapsedMilliseconds);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            sw.Stop();
+            return new AiConnectionTestResult(false, $"Bağlantı {timeout} sn içinde zaman aşımına uğradı.", model, sw.ElapsedMilliseconds);
+        }
+        catch (HttpRequestException ex)
+        {
+            sw.Stop();
+            _logger.Error("Gemini bağlantı testi ağ hatası.", ex);
+            return new AiConnectionTestResult(false, "Google Gemini sunucusuna ulaşılamadı. İnternet bağlantınızı kontrol edin.", model, sw.ElapsedMilliseconds);
+        }
+    }
 
     public async Task<AiGeneratorResult> GenerateAsync(
         AiPromptContext context,

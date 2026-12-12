@@ -1,4 +1,4 @@
-using System.Text;
+using DevExpress.Utils;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
@@ -14,40 +14,40 @@ public sealed class HypothesisCompareView : XtraUserControl
     private readonly ExplorationService _explorationService;
     private readonly INavigationHost _nav;
 
+    private readonly PanelControl _topBar = new();
     private readonly LookUpEdit _lkpLeft = new();
     private readonly LookUpEdit _lkpRight = new();
     private readonly LabelControl _lblRelationBadge = new();
 
     private readonly GroupControl _grpLeft = new();
     private readonly GroupControl _grpRight = new();
-    private readonly MemoEdit _txtLeft = new();
-    private readonly MemoEdit _txtRight = new();
+    private readonly XtraScrollableControl _scrollLeft = new();
+    private readonly XtraScrollableControl _scrollRight = new();
     private readonly GridControl _gridLeftSources = new();
     private readonly GridView _viewLeftSources = new();
     private readonly GridControl _gridRightSources = new();
     private readonly GridView _viewRightSources = new();
+
+    private List<HypItem> _allHypotheses = new();
+    private HypothesisComparisonDto? _lastComparison;
 
     public HypothesisCompareView(ExplorationService explorationService, INavigationHost nav)
     {
         _explorationService = explorationService;
         _nav = nav;
         InitializeLayout();
+        AtlasTheme.ThemeChanged += ApplyThemeColors;
+        ApplyThemeColors();
     }
 
     private void InitializeLayout()
     {
         Dock = DockStyle.Fill;
-        BackColor = AtlasTheme.SurfaceBg;
         Padding = new Padding(14);
 
-        var topBar = new PanelControl
-        {
-            Dock = DockStyle.Top,
-            Height = 82,
-            Padding = new Padding(12)
-        };
-        topBar.Appearance.BackColor = Color.White;
-        topBar.Appearance.Options.UseBackColor = true;
+        _topBar.Dock = DockStyle.Top;
+        _topBar.Height = 116;
+        _topBar.Padding = new Padding(12);
 
         var lblHeader = new LabelControl
         {
@@ -58,39 +58,56 @@ public sealed class HypothesisCompareView : XtraUserControl
 
         var lblL = new LabelControl { Text = "1. Hipotez:", Location = new Point(12, 42) };
         _lkpLeft.Location = new Point(82, 38);
-        _lkpLeft.Size = new Size(310, 26);
+        _lkpLeft.Size = new Size(305, 26);
         _lkpLeft.Properties.DisplayMember = "Display";
         _lkpLeft.Properties.ValueMember = "Id";
         _lkpLeft.Properties.ShowHeader = false;
 
-        var lblR = new LabelControl { Text = "2. Hipotez:", Location = new Point(406, 42) };
-        _lkpRight.Location = new Point(476, 38);
-        _lkpRight.Size = new Size(310, 26);
+        var lblR = new LabelControl { Text = "2. Hipotez:", Location = new Point(398, 42) };
+        _lkpRight.Location = new Point(468, 38);
+        _lkpRight.Size = new Size(305, 26);
         _lkpRight.Properties.DisplayMember = "Display";
         _lkpRight.Properties.ValueMember = "Id";
         _lkpRight.Properties.ShowHeader = false;
 
         var btnCompare = new SimpleButton
         {
-            Text = "Yan Yana Karşılaştır",
-            Location = new Point(798, 36),
-            Size = new Size(155, 28)
+            Text = "⇄ Karşılaştır",
+            Location = new Point(784, 36),
+            Size = new Size(125, 28)
         };
-        btnCompare.Appearance.BackColor = AtlasTheme.HypothesisColor;
+        btnCompare.Appearance.BackColor = Color.FromArgb(180, 83, 9);
         btnCompare.Appearance.ForeColor = Color.White;
         btnCompare.Appearance.Font = AtlasTheme.BoldBodyFont;
         btnCompare.Appearance.Options.UseBackColor = true;
         btnCompare.Appearance.Options.UseForeColor = true;
         btnCompare.Click += async (_, _) => await CompareSelectedAsync();
 
-        _lblRelationBadge.Location = new Point(965, 41);
+        _lblRelationBadge.Location = new Point(920, 41);
         _lblRelationBadge.Appearance.Font = AtlasTheme.BoldBodyFont;
-        _lblRelationBadge.Appearance.ForeColor = AtlasTheme.TealAccent;
         _lblRelationBadge.Text = string.Empty;
 
-        topBar.Controls.AddRange(new Control[]
+        // Preset scientific debate buttons (1-click demo!)
+        var presetFlow = new FlowLayoutPanel
         {
-            lblHeader, lblL, _lkpLeft, lblR, _lkpRight, btnCompare, _lblRelationBadge
+            Location = new Point(10, 74),
+            Size = new Size(1120, 32),
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            WrapContents = false,
+            BackColor = Color.Transparent
+        };
+        var lblPresets = new LabelControl { Text = "Hazır Tartışmalar:", Margin = new Padding(2, 6, 8, 0) };
+        lblPresets.Appearance.Font = AtlasTheme.CaptionFont;
+        presetFlow.Controls.Add(lblPresets);
+
+        AddPresetButton(presetFlow, "Şişme vs Döngüsel Evren", "Şişme", "Döngüsel");
+        AddPresetButton(presetFlow, "Karanlık Madde vs MOND", "Karanlık Madde", "MOND");
+        AddPresetButton(presetFlow, "RNA Dünyası vs Hidrotermal Baca", "RNA Dünyası", "Hidrotermal");
+        AddPresetButton(presetFlow, "GNWT vs IIT (Bilinç)", "GNWT", "IIT");
+
+        _topBar.Controls.AddRange(new Control[]
+        {
+            lblHeader, lblL, _lkpLeft, lblR, _lkpRight, btnCompare, _lblRelationBadge, presetFlow
         });
 
         var split = new TableLayoutPanel
@@ -103,20 +120,42 @@ public sealed class HypothesisCompareView : XtraUserControl
         split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
 
-        BuildHypothesisColumn(_grpLeft, "1. Hipotez", _txtLeft, _gridLeftSources, _viewLeftSources, new Padding(0, 0, 6, 0));
-        BuildHypothesisColumn(_grpRight, "2. Hipotez", _txtRight, _gridRightSources, _viewRightSources, new Padding(6, 0, 0, 0));
+        BuildHypothesisColumn(_grpLeft, "1. Hipotez", _scrollLeft, _gridLeftSources, _viewLeftSources, new Padding(0, 0, 6, 0));
+        BuildHypothesisColumn(_grpRight, "2. Hipotez", _scrollRight, _gridRightSources, _viewRightSources, new Padding(6, 0, 0, 0));
 
         split.Controls.Add(_grpLeft, 0, 0);
         split.Controls.Add(_grpRight, 1, 0);
 
         Controls.Add(split);
-        Controls.Add(topBar);
+        Controls.Add(_topBar);
+    }
+
+    private void AddPresetButton(FlowLayoutPanel panel, string label, string leftKeyword, string rightKeyword)
+    {
+        var btn = new SimpleButton
+        {
+            Text = label,
+            Size = new Size(Math.Max(150, label.Length * 7 + 22), 26),
+            Margin = new Padding(0, 1, 6, 0)
+        };
+        btn.Click += async (_, _) =>
+        {
+            var left = _allHypotheses.FirstOrDefault(h => h.Display.Contains(leftKeyword, StringComparison.OrdinalIgnoreCase));
+            var right = _allHypotheses.FirstOrDefault(h => h.Display.Contains(rightKeyword, StringComparison.OrdinalIgnoreCase));
+            if (left is not null && right is not null)
+            {
+                _lkpLeft.EditValue = left.Id;
+                _lkpRight.EditValue = right.Id;
+                await CompareSelectedAsync();
+            }
+        };
+        panel.Controls.Add(btn);
     }
 
     private static void BuildHypothesisColumn(
         GroupControl group,
         string caption,
-        MemoEdit memo,
+        XtraScrollableControl scroll,
         GridControl sourceGrid,
         GridView sourceView,
         Padding margin)
@@ -129,10 +168,9 @@ public sealed class HypothesisCompareView : XtraUserControl
         inner.RowStyles.Add(new RowStyle(SizeType.Percent, 68));
         inner.RowStyles.Add(new RowStyle(SizeType.Percent, 32));
 
-        memo.Dock = DockStyle.Fill;
-        memo.Properties.ReadOnly = true;
-        memo.Properties.ScrollBars = ScrollBars.Vertical;
-        memo.Properties.Appearance.Font = new Font("Segoe UI", 9.75f);
+        scroll.Dock = DockStyle.Fill;
+        scroll.AutoScroll = true;
+        scroll.Padding = new Padding(4);
 
         sourceGrid.Dock = DockStyle.Fill;
         sourceGrid.MainView = sourceView;
@@ -145,23 +183,41 @@ public sealed class HypothesisCompareView : XtraUserControl
                 AtlasTheme.OpenExternalUrl(r.Url);
         };
 
-        inner.Controls.Add(memo, 0, 0);
+        inner.Controls.Add(scroll, 0, 0);
         inner.Controls.Add(sourceGrid, 0, 1);
         group.Controls.Add(inner);
+    }
+
+    private void ApplyThemeColors()
+    {
+        BackColor = AtlasTheme.SurfaceBg;
+        _topBar.Appearance.BackColor = AtlasTheme.CardBg;
+        _topBar.Appearance.Options.UseBackColor = true;
+        _scrollLeft.BackColor = AtlasTheme.SurfaceBg;
+        _scrollRight.BackColor = AtlasTheme.SurfaceBg;
+        _lblRelationBadge.Appearance.ForeColor = AtlasTheme.TealAccent;
+
+        if (_lastComparison is not null)
+        {
+            RenderSide(_grpLeft, _scrollLeft, _gridLeftSources, _viewLeftSources, _lastComparison.Left);
+            RenderSide(_grpRight, _scrollRight, _gridRightSources, _viewRightSources, _lastComparison.Right);
+        }
     }
 
     public async Task RefreshDataAsync(Guid? leftId = null, Guid? rightId = null)
     {
         var hypotheses = await _explorationService.GetHypothesesAsync();
-        var items = hypotheses.Select(h => new HypItem(h.Id, $"[{h.DomainName}] {h.Title}")).ToList();
+        _allHypotheses = hypotheses.Select(h => new HypItem(h.Id, $"[{h.DomainName}] {h.Title}")).ToList();
 
-        _lkpLeft.Properties.DataSource = items;
-        _lkpRight.Properties.DataSource = items;
+        _lkpLeft.Properties.DataSource = _allHypotheses;
+        _lkpRight.Properties.DataSource = _allHypotheses;
 
-        if (items.Count >= 2)
+        if (_allHypotheses.Count >= 2)
         {
-            _lkpLeft.EditValue = leftId ?? items[0].Id;
-            _lkpRight.EditValue = rightId ?? items.First(i => i.Id != (leftId ?? items[0].Id)).Id;
+            var chosenLeft = leftId ?? _allHypotheses[0].Id;
+            var chosenRight = rightId ?? _allHypotheses.First(i => i.Id != chosenLeft).Id;
+            _lkpLeft.EditValue = chosenLeft;
+            _lkpRight.EditValue = chosenRight;
             await CompareSelectedAsync();
         }
     }
@@ -178,66 +234,121 @@ public sealed class HypothesisCompareView : XtraUserControl
             return;
         }
 
-        var cmp = res.Data;
-        var badge = cmp.AreDirectlyAlternative
+        _lastComparison = res.Data;
+        var badge = _lastComparison.AreDirectlyAlternative
             ? "⇄ Doğrudan Rakip / Alternatif Hipotezler"
             : "İki Bağımsız Hipotez Karşılaştırması";
-        if (cmp.SharedSourceTitles.Count > 0)
-            badge += $" • {cmp.SharedSourceTitles.Count} ortak kaynak";
+        if (_lastComparison.SharedSourceTitles.Count > 0)
+            badge += $" • {_lastComparison.SharedSourceTitles.Count} ortak kaynak";
         _lblRelationBadge.Text = badge;
 
-        RenderSide(_grpLeft, _txtLeft, _gridLeftSources, _viewLeftSources, cmp.Left);
-        RenderSide(_grpRight, _txtRight, _gridRightSources, _viewRightSources, cmp.Right);
-        _nav.ShowStatus($"'{cmp.Left.Title}' ve '{cmp.Right.Title}' karşılaştırıldı.");
+        RenderSide(_grpLeft, _scrollLeft, _gridLeftSources, _viewLeftSources, _lastComparison.Left);
+        RenderSide(_grpRight, _scrollRight, _gridRightSources, _viewRightSources, _lastComparison.Right);
+        _nav.ShowStatus($"'{_lastComparison.Left.Title}' ve '{_lastComparison.Right.Title}' karşılaştırıldı.");
     }
 
     private static void RenderSide(
         GroupControl group,
-        MemoEdit memo,
+        XtraScrollableControl scroll,
         GridControl grid,
         GridView view,
         HypothesisComparisonItemDto item)
     {
         group.Text = $"{item.Title}  [{item.DomainName}]";
-        var sb = new StringBuilder();
-        sb.AppendLine("BİLİMSEL İDDİA:");
-        sb.AppendLine(item.Claim);
-        sb.AppendLine();
-        sb.AppendLine("BELİRSİZLİK VE SINIRLILIK NOTU:");
-        sb.AppendLine(item.UncertaintyNote);
-        sb.AppendLine();
-        sb.AppendLine("NASIL SINANIYOR / YANLIŞLANABİLİRLİK:");
-        sb.AppendLine(item.FalsifiabilityNote);
-        sb.AppendLine();
-        sb.AppendLine($"DESTEKLEYEN KANITLAR ({item.SupportingEvidences.Count}):");
-        if (item.SupportingEvidences.Count == 0)
+
+        scroll.SuspendLayout();
+        scroll.Controls.Clear();
+
+        var stack = new TableLayoutPanel
         {
-            sb.AppendLine("  • Henüz doğrudan bağlı destekleyici kanıt kaydı yok.");
-        }
-        else
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1,
+            BackColor = AtlasTheme.SurfaceBg
+        };
+        stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+
+        var r = 0;
+        void AddCard(string head, string body, Color accent, Color fill)
         {
-            foreach (var ev in item.SupportingEvidences)
-                sb.AppendLine($"  ✓ [{ev.StrengthName}] {ev.Title}: {ev.Description}");
+            stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            stack.Controls.Add(CreateCard(head, body, accent, fill), 0, r++);
         }
 
-        sb.AppendLine();
-        sb.AppendLine($"SORGULAYAN / ZORLAYAN KANITLAR ({item.ChallengingEvidences.Count}):");
-        if (item.ChallengingEvidences.Count == 0)
-        {
-            sb.AppendLine("  • Doğrudan 'Sorgular' bağlantılı kanıt kaydı yok.");
-        }
-        else
-        {
-            foreach (var ev in item.ChallengingEvidences)
-                sb.AppendLine($"  ⚠ [{ev.StrengthName}] {ev.Title}: {ev.Description}");
-        }
+        AddCard("BİLİMSEL İDDİA", item.Claim, AtlasTheme.QuestionColor, AtlasTheme.CardBg);
+        AddCard("⚠ BELİRSİZLİK VE SINIRLILIK NOTU", item.UncertaintyNote, AtlasTheme.HypothesisColor, AtlasTheme.GetNodeTypeSoftFill("Hipotez"));
+        AddCard("SINANABİLİRLİK / TEST YÖNTEMİ", item.FalsifiabilityNote, AtlasTheme.ConceptColor, AtlasTheme.CardBg);
 
-        memo.Text = sb.ToString();
+        var supText = item.SupportingEvidences.Count == 0
+            ? "Henüz doğrudan bağlı destekleyici kanıt kaydı yok."
+            : string.Join("\r\n\r\n", item.SupportingEvidences.Select(e => $"✓ [{e.StrengthName}] {e.Title}\r\n{e.Description}"));
+        AddCard($"✓ DESTEKLEYEN KANITLAR ({item.SupportingEvidences.Count})", supText, AtlasTheme.EvidenceColor, AtlasTheme.GetNodeTypeSoftFill("Kanıt"));
+
+        var chText = item.ChallengingEvidences.Count == 0
+            ? "Doğrudan 'Sorgular' bağlantılı kanıt kaydı yok."
+            : string.Join("\r\n\r\n", item.ChallengingEvidences.Select(e => $"⚠ [{e.StrengthName}] {e.Title}\r\n{e.Description}"));
+        AddCard($"⚠ SORGULAYAN / ZORLAYAN KANITLAR ({item.ChallengingEvidences.Count})", chText, AtlasTheme.ChallengeColor, AtlasTheme.CardBg);
+
+        scroll.Controls.Add(stack);
+        scroll.ResumeLayout();
 
         grid.DataSource = item.AllSources.Select(s => new CompareSourceRow(
             s.Title, s.AuthorOrOrganization, s.Publisher, s.Url)).ToList();
         view.PopulateColumns();
         if (view.Columns["Url"] is { } cUrl) cUrl.Visible = false;
+    }
+
+    private static PanelControl CreateCard(string title, string body, Color accent, Color fill)
+    {
+        var card = new PanelControl
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Margin = new Padding(0, 0, 0, 7),
+            BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.Simple
+        };
+        card.Appearance.BackColor = fill;
+        card.Appearance.BorderColor = AtlasTheme.BorderMuted;
+        card.Appearance.Options.UseBackColor = true;
+        card.Appearance.Options.UseBorderColor = true;
+
+        var stripe = new Panel { Dock = DockStyle.Left, Width = 5, BackColor = accent };
+        var inner = new Panel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(10, 7, 10, 8),
+            BackColor = Color.Transparent
+        };
+
+        var lblBody = new LabelControl
+        {
+            Dock = DockStyle.Top,
+            AutoSizeMode = LabelAutoSizeMode.Vertical,
+            Text = body,
+            Padding = new Padding(0, 3, 0, 0)
+        };
+        lblBody.Appearance.Font = new Font("Segoe UI", 9.25f);
+        lblBody.Appearance.ForeColor = AtlasTheme.TextPrimary;
+        lblBody.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
+
+        var lblHead = new LabelControl
+        {
+            Dock = DockStyle.Top,
+            AutoSizeMode = LabelAutoSizeMode.Vertical,
+            Text = title
+        };
+        lblHead.Appearance.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+        lblHead.Appearance.ForeColor = accent;
+
+        inner.Controls.Add(lblBody);
+        inner.Controls.Add(lblHead);
+        card.Controls.Add(inner);
+        card.Controls.Add(stripe);
+        return card;
     }
 
     private sealed record HypItem(Guid Id, string Display);

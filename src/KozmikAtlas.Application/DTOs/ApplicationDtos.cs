@@ -310,15 +310,22 @@ public sealed record SavePathStepRequest(
     string? Prompt,
     bool IsOptional);
 
-// AI DTOs
+// AI & User Preferences DTOs
 public sealed record AiSettingsDto(
     string ProviderName,
     string ModelName,
     string ApiKey,
-    int TimeoutSeconds = 30)
+    int TimeoutSeconds = 30,
+    bool IsDarkTheme = false)
 {
     public bool HasApiKey => !string.IsNullOrWhiteSpace(ApiKey);
 }
+
+public sealed record AiConnectionTestResult(
+    bool IsSuccess,
+    string Message,
+    string ModelUsed,
+    long ElapsedMilliseconds);
 
 public sealed record AiPromptContext(
     string NodeTitle,

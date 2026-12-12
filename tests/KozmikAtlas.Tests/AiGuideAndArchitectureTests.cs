@@ -65,6 +65,23 @@ public sealed class AiGuideAndArchitectureTests : IDisposable
     }
 
     [Fact]
+    public async Task GeminiGenerator_TestConnection_Rejects_Empty_Key_And_SettingsStore_Persists_Theme()
+    {
+        var generator = _sp.GetRequiredService<IAiTextGenerator>();
+        var settingsStore = _sp.GetRequiredService<IUserSettingsStore>();
+
+        var testRes = await generator.TestConnectionAsync(new AiSettingsDto("Google Gemini", "gemini-2.5-flash", "", 15, true));
+        Assert.False(testRes.IsSuccess);
+        Assert.Contains("API anahtarı", testRes.Message);
+
+        await settingsStore.SaveAiSettingsAsync(new AiSettingsDto("Google Gemini", "gemini-2.5-pro", "", 25, IsDarkTheme: true));
+        var reloaded = await settingsStore.LoadAiSettingsAsync();
+        Assert.True(reloaded.IsDarkTheme);
+        Assert.Equal("gemini-2.5-pro", reloaded.ModelName);
+        Assert.Equal(25, reloaded.TimeoutSeconds);
+    }
+
+    [Fact]
     public void FileAppLogger_Redacts_Gemini_ApiKeys_From_Logs()
     {
         var paths = new LocalDataPaths(_tempRoot);
@@ -127,5 +144,8 @@ public sealed class AiGuideAndArchitectureTests : IDisposable
             LastContext = context;
             return Task.FromResult(_result);
         }
+
+        public Task<AiConnectionTestResult> TestConnectionAsync(AiSettingsDto settingsToTest, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new AiConnectionTestResult(true, "Mock OK", settingsToTest.ModelName, 5));
     }
 }

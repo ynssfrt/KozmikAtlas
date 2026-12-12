@@ -14,6 +14,7 @@ public sealed class SearchExplorerView : XtraUserControl
     private readonly ExplorationService _explorationService;
     private readonly INavigationHost _nav;
 
+    private readonly PanelControl _filterPanel = new();
     private readonly TextEdit _txtQuery = new();
     private readonly ComboBoxEdit _cmbDomain = new();
     private readonly ComboBoxEdit _cmbType = new();
@@ -28,6 +29,16 @@ public sealed class SearchExplorerView : XtraUserControl
         _explorationService = explorationService;
         _nav = nav;
         InitializeLayout();
+        AtlasTheme.ThemeChanged += ApplyThemeColors;
+        ApplyThemeColors();
+    }
+
+    private void ApplyThemeColors()
+    {
+        BackColor = AtlasTheme.SurfaceBg;
+        _filterPanel.Appearance.BackColor = AtlasTheme.CardBg;
+        _filterPanel.Appearance.Options.UseBackColor = true;
+        _lblCount.Appearance.ForeColor = AtlasTheme.TextMuted;
     }
 
     private void InitializeLayout()
@@ -36,12 +47,10 @@ public sealed class SearchExplorerView : XtraUserControl
         BackColor = AtlasTheme.SurfaceBg;
         Padding = new Padding(16);
 
-        var filterPanel = new PanelControl
-        {
-            Dock = DockStyle.Top,
-            Height = 98,
-            Padding = new Padding(12)
-        };
+        _filterPanel.Dock = DockStyle.Top;
+        _filterPanel.Height = 98;
+        _filterPanel.Padding = new Padding(12);
+        var filterPanel = _filterPanel;
         filterPanel.Appearance.BackColor = AtlasTheme.CardBg;
         filterPanel.Appearance.Options.UseBackColor = true;
 
@@ -172,9 +181,10 @@ public sealed class SearchExplorerView : XtraUserControl
         Controls.Add(filterPanel);
     }
 
-    public async Task SearchWithPresetAsync(DomainKind? domain, string? query)
+    public async Task SearchWithPresetAsync(DomainKind? domain, string? query, string? tag = null)
     {
         _txtQuery.Text = query ?? string.Empty;
+        _txtTag.Text = tag ?? string.Empty;
         _cmbDomain.SelectedIndex = domain switch
         {
             DomainKind.Evren => 1,

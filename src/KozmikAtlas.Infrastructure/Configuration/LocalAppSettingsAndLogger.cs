@@ -63,7 +63,7 @@ public sealed class JsonUserSettingsStore : IUserSettingsStore
 
             var model = string.IsNullOrWhiteSpace(dto.ModelName) ? "gemini-2.5-flash" : dto.ModelName.Trim();
             var timeout = dto.TimeoutSeconds is < 5 or > 120 ? 30 : dto.TimeoutSeconds;
-            return new AiSettingsDto("Google Gemini", model, dto.ApiKey ?? string.Empty, timeout);
+            return new AiSettingsDto("Google Gemini", model, dto.ApiKey ?? string.Empty, timeout, dto.IsDarkTheme);
         }
         catch
         {
@@ -78,14 +78,15 @@ public sealed class JsonUserSettingsStore : IUserSettingsStore
             "Google Gemini",
             string.IsNullOrWhiteSpace(settings.ModelName) ? "gemini-2.5-flash" : settings.ModelName.Trim(),
             (settings.ApiKey ?? string.Empty).Trim(),
-            settings.TimeoutSeconds is < 5 or > 120 ? 30 : settings.TimeoutSeconds);
+            settings.TimeoutSeconds is < 5 or > 120 ? 30 : settings.TimeoutSeconds,
+            settings.IsDarkTheme);
 
         await using var stream = File.Create(_paths.SettingsFilePath);
         await JsonSerializer.SerializeAsync(stream, sanitized, JsonOptions, ct);
     }
 
     private static AiSettingsDto CreateDefault() =>
-        new("Google Gemini", "gemini-2.5-flash", string.Empty, 30);
+        new("Google Gemini", "gemini-2.5-flash", string.Empty, 30, false);
 }
 
 public sealed class FileAppLogger : IAppLogger
