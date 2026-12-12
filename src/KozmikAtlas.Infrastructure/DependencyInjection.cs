@@ -63,6 +63,9 @@ public static class DependencyInjection
         services.AddSingleton<AiGuideService>();
         services.AddSingleton<IAiGuide>(sp => sp.GetRequiredService<AiGuideService>());
         services.AddSingleton<ReportService>();
+        services.AddSingleton<ReportExportService>();
+        services.AddSingleton<CosmicTimelineAndScaleService>();
+        services.AddSingleton<ContentPackageService>();
         services.AddSingleton<IAtlasFacade, AtlasFacade>();
 
         return services;

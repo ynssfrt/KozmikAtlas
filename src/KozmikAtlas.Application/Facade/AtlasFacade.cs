@@ -6,7 +6,8 @@ namespace KozmikAtlas.Application.Facade;
 
 /// <summary>
 /// GoF Facade Pattern: Provides a unified, cohesive entry point for the presentation layer
-/// over Kozmik Atlas's exploration, management, progress, AI, reporting, settings, and event subsystems.
+/// over Kozmik Atlas's exploration, management, progress, AI, reporting, timeline/scale,
+/// import/export, settings, and event subsystems.
 /// </summary>
 public interface IAtlasFacade
 {
@@ -16,6 +17,9 @@ public interface IAtlasFacade
     IAiGuide AiGuide { get; }
     IAiTextGenerator AiGenerator { get; }
     ReportService Reports { get; }
+    ReportExportService ReportExport { get; }
+    CosmicTimelineAndScaleService TimelineAndScale { get; }
+    ContentPackageService ContentPackages { get; }
     IUserSettingsStore Settings { get; }
     IExplorationEventPublisher Events { get; }
 }
@@ -29,6 +33,9 @@ public sealed class AtlasFacade : IAtlasFacade
         IAiGuide aiGuide,
         IAiTextGenerator aiGenerator,
         ReportService reports,
+        ReportExportService reportExport,
+        CosmicTimelineAndScaleService timelineAndScale,
+        ContentPackageService contentPackages,
         IUserSettingsStore settings,
         IExplorationEventPublisher events)
     {
@@ -38,6 +45,9 @@ public sealed class AtlasFacade : IAtlasFacade
         AiGuide = aiGuide;
         AiGenerator = aiGenerator;
         Reports = reports;
+        ReportExport = reportExport;
+        TimelineAndScale = timelineAndScale;
+        ContentPackages = contentPackages;
         Settings = settings;
         Events = events;
     }
@@ -48,6 +58,9 @@ public sealed class AtlasFacade : IAtlasFacade
     public IAiGuide AiGuide { get; }
     public IAiTextGenerator AiGenerator { get; }
     public ReportService Reports { get; }
+    public ReportExportService ReportExport { get; }
+    public CosmicTimelineAndScaleService TimelineAndScale { get; }
+    public ContentPackageService ContentPackages { get; }
     public IUserSettingsStore Settings { get; }
     public IExplorationEventPublisher Events { get; }
 }

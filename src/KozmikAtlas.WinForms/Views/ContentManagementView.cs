@@ -1,3 +1,4 @@
+using System.IO;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
@@ -14,6 +15,7 @@ public sealed class ContentManagementView : XtraUserControl
 {
     private readonly ExplorationService _explorationService;
     private readonly KnowledgeManagementService _managementService;
+    private readonly ContentPackageService _packageService;
     private readonly INavigationHost _nav;
 
     private readonly GridControl _nodesGrid = new();
@@ -36,10 +38,12 @@ public sealed class ContentManagementView : XtraUserControl
     public ContentManagementView(
         ExplorationService explorationService,
         KnowledgeManagementService managementService,
+        ContentPackageService packageService,
         INavigationHost nav)
     {
         _explorationService = explorationService;
         _managementService = managementService;
+        _packageService = packageService;
         _nav = nav;
         InitializeLayout();
         AtlasTheme.ThemeChanged += () => BackColor = AtlasTheme.SurfaceBg;
@@ -84,7 +88,9 @@ public sealed class ContentManagementView : XtraUserControl
             if (_nodesView.GetFocusedRow() is NodeRow r)
                 await _nav.OpenNodeDetailAsync(r.Id);
         });
-        bar.Controls.AddRange(new Control[] { btnAdd, btnEdit, btnDelete, btnOpen });
+        var btnExportJson = CreateButton("⬇ JSON Dışa Aktar", 568, 145, Color.FromArgb(30, 58, 95), async () => await ExportJsonPackageAsync());
+        var btnImportJson = CreateButton("⬆ JSON İçe Aktar", 720, 140, Color.FromArgb(124, 58, 237), async () => await ImportJsonPackageAsync());
+        bar.Controls.AddRange(new Control[] { btnAdd, btnEdit, btnDelete, btnOpen, btnExportJson, btnImportJson });
 
         ConfigureGrid(_nodesGrid, _nodesView);
         _nodesView.DoubleClick += async (_, _) => await EditSelectedNodeAsync();
@@ -378,6 +384,46 @@ public sealed class ContentManagementView : XtraUserControl
         HandleResult(res.IsSuccess, res.Message);
         if (res.IsSuccess)
             await RefreshDataAsync();
+    }
+
+    private async Task ExportJsonPackageAsync()
+    {
+        using var sfd = new SaveFileDialog
+        {
+            Title = "Kozmik Atlas İçerik Paketini JSON Olarak Dışa Aktar",
+            Filter = "JSON İçerik Paketi (*.json)|*.json",
+            FileName = $"KozmikAtlas_IcerikPaketi_{DateTime.Now:yyyyMMdd}.json"
+        };
+
+        if (sfd.ShowDialog(FindForm()) != DialogResult.OK)
+            return;
+
+        var json = await _packageService.ExportPackageJsonAsync();
+        await File.WriteAllTextAsync(sfd.FileName, json);
+        _nav.ShowStatus($"İçerik paketi dışa aktarıldı: {sfd.FileName}");
+        XtraMessageBox.Show($"Tüm düğümler, kaynaklar ve ilişkiler JSON paketi olarak kaydedildi:\n{sfd.FileName}",
+            "Dışa Aktarma Başarılı", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    private async Task ImportJsonPackageAsync()
+    {
+        using var ofd = new OpenFileDialog
+        {
+            Title = "Kozmik Atlas JSON İçerik Paketini İçe Aktar",
+            Filter = "JSON İçerik Paketi (*.json)|*.json"
+        };
+
+        if (ofd.ShowDialog(FindForm()) != DialogResult.OK)
+            return;
+
+        var json = await File.ReadAllTextAsync(ofd.FileName);
+        var res = await _packageService.ImportPackageJsonAsync(json);
+        HandleResult(res.IsSuccess, res.Message);
+        if (res.IsSuccess)
+        {
+            XtraMessageBox.Show(res.Message, "İçe Aktarma Tamamlandı", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            await RefreshDataAsync();
+        }
     }
 
     private void HandleResult(bool isSuccess, string message)

@@ -15,6 +15,7 @@
 | FR-11 | `HypothesisCompareView`, `ExplorationService.CompareHypothesesAsync` | `SqliteIntegrationTests.HypothesisComparison_Shows_Alternative_Pair_Evidences_And_Sources` |
 | FR-12 | `ReportSummaryView`, `ReportService.GetDiscoveryReportAsync` | `SqliteIntegrationTests.Progress_Bookmarks_And_Journal_Persist_Across_Service_Reloads` |
 | FR-13 | `AiGuideView` (doğrulanabilir kaynak tablosu + epistemik uyarı şeridi) | `AiGuideAndArchitectureTests.AiGuideService_Returns_Grounded_Answer_With_Sources_And_Disclaimer` |
+| FR-14 | `TimelineAndScaleView`, `CosmicTimelineAndScaleService`, `ContentPackageService` (JSON), `ReportExportService` (HTML) | `NextStageFeaturesTests` (Zaman/Ölçek, JSON paket içe/dışa aktarma, HTML rapor) |
 | NFR-01 | `KnowledgeEpistemicStatus`, renk kodlu rozetler ve `GetEpistemicBanner()` | `DomainAndOopTests` |
 | NFR-02 | `%LocalAppData%\KozmikAtlas\atlas.db` (EF Core + SQLite) | `SqliteIntegrationTests` (yeni `ServiceProvider` ile yeniden açılış doğrulaması) |
 | NFR-03 | `DomainValidationException` ve Türkçe hata mesajları | `DomainAndOopTests` & `SqliteIntegrationTests` |

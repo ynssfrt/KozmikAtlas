@@ -27,8 +27,9 @@ KozmikAtlas.sln
 - **2B Etkileşimli Bilgi Haritası (`DevExpress DiagramControl`):** Renk kodlu düğümler, yönlü ilişki okları, Sugiyama/Ağaç otomatik yerleşimi, harita içi canlı arama, düğüm türü filtreleri, odak düğüm çevresi ve çift tıkla ayrıntıya geçiş.
 - **Strateji Tabanlı Rota Üretimi (`IExplorationStrategy`):** `CuriosityFirstStrategy` (Merak Odaklı) ve `BalancedLearningStrategy` (Dengeli Öğrenme) stratejileriyle taslak üretme ve veritabanına kaydetme.
 - **Hipotez / Kanıt / Kaynak Karşılaştırması:** Tek tıkla hazır bilimsel tartışma çiftleri (`Şişme vs Döngüsel`, `Karanlık Madde vs MOND`, `RNA vs Hidrotermal`, `GNWT vs IIT`) ve destekleyen/sorgulayan kanıt kartları.
-- **Kişisel Keşif İzi ve Grafikli Rapor (`DevExpress ChartControl`):** İlerleme durum makinesi, yer imleri, günlük notları ve alan bazlı yığılmış çubuk grafik + ilerleme çubuklu keşif özeti.
-- **Doğrulamalı CRUD Yönetimi:** Düğüm, ilişki, kaynak (ve kanıt-kaynak bağı) ile rota ekleme/düzenleme/silme; silme öncesi bağımlılık özeti uyarısı.
+- **Kişisel Keşif İzi ve Grafikli Rapor (`DevExpress ChartControl`):** İlerleme durum makinesi, yer imleri, günlük notları, alan bazlı yığılmış çubuk grafik ve tek tıkla yazdırılabilir **HTML/PDF Keşif Raporu dışa aktarma**.
+- **Kozmik Zaman Çizelgesi ve Ölçek Gezgini (`FR-14`):** Büyük Patlama'dan uzak geleceğe 10 kozmik çağ ve $10^{-35}\text{ m}$'den $10^{26}\text{ m}$'ye 10 logaritmik ölçek basamağı; her basamak ilgili bilgi düğümlerine doğrudan bağlıdır.
+- **Doğrulamalı CRUD ve JSON İçerik Paketi İçe/Dışa Aktarma:** Düğüm, ilişki, kaynak (ve kanıt-kaynak bağı) ile rota yönetimi; silme öncesi bağımlılık özeti uyarısı ve idempotent JSON içerik paketi paylaşımı.
 - **Bağlamlı Google Gemini AI Rehberi:** Seçili düğüm ve kaynak bağlamıyla açıklama/takip sorusu üretimi, **Canlı Bağlantı Testi**, yanıtı panoya kopyalama veya tek tıkla kişisel günlüğe kaydetme ve API anahtarı olmadan kesintisiz çevrimdışı keşif.
 
 ## Çalıştırma ve Geliştirme

@@ -26,6 +26,7 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
     private readonly SearchExplorerView _searchView;
     private readonly NodeDetailView _nodeDetailView;
     private readonly AtlasMapView _mapView;
+    private readonly TimelineAndScaleView _timelineScaleView;
     private readonly RoutesView _routesView;
     private readonly HypothesisCompareView _compareView;
     private readonly AiGuideView _aiGuideView;
@@ -41,12 +42,13 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
         _searchView = new SearchExplorerView(_atlas.Exploration, this);
         _nodeDetailView = new NodeDetailView(_atlas.Exploration, _atlas.Progress, this);
         _mapView = new AtlasMapView(_atlas.Exploration, this);
+        _timelineScaleView = new TimelineAndScaleView(_atlas.TimelineAndScale, this);
         _routesView = new RoutesView(_atlas.Exploration, _atlas.Management, _atlas.Progress, this);
         _compareView = new HypothesisCompareView(_atlas.Exploration, this);
         _aiGuideView = new AiGuideView(_atlas.AiGuide, _atlas.AiGenerator, _atlas.Exploration, _atlas.Progress, _atlas.Settings, this);
         _personalTraceView = new PersonalTraceView(_atlas.Progress, _atlas.Exploration, this);
-        _reportView = new ReportSummaryView(_atlas.Reports, this);
-        _contentMgmtView = new ContentManagementView(_atlas.Exploration, _atlas.Management, this);
+        _reportView = new ReportSummaryView(_atlas.Reports, _atlas.ReportExport, this);
+        _contentMgmtView = new ContentManagementView(_atlas.Exploration, _atlas.Management, _atlas.ContentPackages, this);
 
         InitializeShell();
         AtlasTheme.ThemeChanged += ApplyShellTheme;
@@ -159,6 +161,7 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
         AddNavItem(grpExplore, "Keşif Ana Ekranı", async () => await OpenDashboardAsync());
         AddNavItem(grpExplore, "Arama ve Filtreleme", async () => await OpenSearchAsync());
         AddNavItem(grpExplore, "2B Bilgi Haritası", async () => await OpenMapAsync(DomainKind.Evren));
+        AddNavItem(grpExplore, "Zaman Çizelgesi & Ölçek", async () => await OpenTimelineAndScaleAsync());
         AddNavItem(grpExplore, "Düğüm Ayrıntısı", async () =>
         {
             ShowView(_nodeDetailView);
@@ -269,6 +272,12 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
     {
         ShowView(_mapView);
         await _mapView.LoadMapAsync(domain, focusNodeId, neighborhoodOnly);
+    }
+
+    public async Task OpenTimelineAndScaleAsync()
+    {
+        ShowView(_timelineScaleView);
+        await _timelineScaleView.RefreshDataAsync();
     }
 
     public async Task OpenRoutesAsync(Guid? pathId = null, Guid? seedStartingNodeId = null)

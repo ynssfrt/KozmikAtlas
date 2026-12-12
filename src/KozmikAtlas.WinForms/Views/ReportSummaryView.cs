@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.IO;
 using DevExpress.XtraCharts;
 using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Repository;
@@ -13,6 +15,7 @@ namespace KozmikAtlas.WinForms.Views;
 public sealed class ReportSummaryView : XtraUserControl
 {
     private readonly ReportService _reportService;
+    private readonly ReportExportService _reportExportService;
     private readonly INavigationHost _nav;
 
     private readonly TableLayoutPanel _kpiPanel = new();
@@ -27,9 +30,10 @@ public sealed class ReportSummaryView : XtraUserControl
 
     private DiscoveryReportDto? _lastReport;
 
-    public ReportSummaryView(ReportService reportService, INavigationHost nav)
+    public ReportSummaryView(ReportService reportService, ReportExportService reportExportService, INavigationHost nav)
     {
         _reportService = reportService;
+        _reportExportService = reportExportService;
         _nav = nav;
         InitializeLayout();
         AtlasTheme.ThemeChanged += ApplyThemeColors;
@@ -119,11 +123,61 @@ public sealed class ReportSummaryView : XtraUserControl
         bottomSplit.Controls.Add(grpCompleted, 0, 0);
         bottomSplit.Controls.Add(grpPaths, 1, 0);
 
+        var actionBar = new Panel { Dock = DockStyle.Top, Height = 38, Padding = new Padding(0, 0, 0, 6) };
+        var lblHeader = new LabelControl { Text = "Kişisel Keşif Özeti ve İlerleme Raporu", Location = new Point(2, 6) };
+        lblHeader.Appearance.Font = AtlasTheme.SectionFont;
+
+        var btnExportHtml = new SimpleButton
+        {
+            Text = "⬇ HTML Raporu Dışa Aktar (PDF Yazdırılabilir)",
+            Size = new Size(275, 28),
+            Dock = DockStyle.Right
+        };
+        btnExportHtml.Appearance.BackColor = Color.FromArgb(13, 122, 122);
+        btnExportHtml.Appearance.ForeColor = Color.White;
+        btnExportHtml.Appearance.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
+        btnExportHtml.Appearance.Options.UseBackColor = true;
+        btnExportHtml.Appearance.Options.UseForeColor = true;
+        btnExportHtml.Click += async (_, _) => await ExportHtmlReportAsync();
+
+        actionBar.Controls.AddRange(new Control[] { btnExportHtml, lblHeader });
+
         root.Controls.Add(_kpiPanel, 0, 0);
         root.Controls.Add(midSplit, 0, 1);
         root.Controls.Add(bottomSplit, 0, 2);
 
         Controls.Add(root);
+        Controls.Add(actionBar);
+    }
+
+    private async Task ExportHtmlReportAsync()
+    {
+        using var sfd = new SaveFileDialog
+        {
+            Title = "Keşif Raporunu HTML Olarak Kaydet",
+            Filter = "HTML Raporu (*.html)|*.html",
+            FileName = $"KozmikAtlas_KesifRaporu_{DateTime.Now:yyyyMMdd_HHmm}.html"
+        };
+
+        if (sfd.ShowDialog(FindForm()) != DialogResult.OK)
+            return;
+
+        var html = await _reportExportService.GenerateHtmlReportAsync();
+        await File.WriteAllTextAsync(sfd.FileName, html);
+        _nav.ShowStatus($"HTML keşif raporu dışa aktarıldı: {sfd.FileName}");
+
+        if (XtraMessageBox.Show(
+                "Keşif raporu HTML olarak kaydedildi. Tarayıcıda şimdi açmak ister misiniz? (Tarayıcıda Ctrl+P ile PDF alabilirsiniz.)",
+                "Rapor Dışa Aktarıldı",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Information) == DialogResult.Yes)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(sfd.FileName) { UseShellExecute = true });
+            }
+            catch { }
+        }
     }
 
     private void ApplyThemeColors()
