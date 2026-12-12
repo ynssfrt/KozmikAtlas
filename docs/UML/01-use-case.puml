@@ -12,7 +12,7 @@ rectangle "Kozmik Atlas (WinForms + DevExpress)" {
   usecase "Keşif alanı seç (DashboardView)" as UC1
   usecase "Soru / düğüm ayrıntısını incele (NodeDetailView)" as UC2
   usecase "Doğrulanabilir kaynakları görüntüle" as UC3
-  usecase "2B bilgi haritasında gezin ve filtrele (AtlasMapView)" as UC4
+  usecase "2B bilgi haritasında gezin, ısı haritası / 1-adım vurgulama ve PNG/SVG dışa aktar (AtlasMapView)" as UC4
   usecase "Kozmik zaman çizelgesi ve ölçek gezgini (TimelineAndScaleView)" as UC17
   usecase "Ara ve etiket/tür/zorluk filtrele (SearchExplorerView)" as UC5
   usecase "Strateji ile keşif rotası üret / aç (RoutesView)" as UC6

@@ -5,7 +5,7 @@
 | FR-01 | `DashboardView`, `ExplorationService.GetDomainOverviewsAsync` | `SqliteIntegrationTests.Seeding_Is_Idempotent_And_Populates_All_Four_Domains` |
 | FR-02 | `NodeDetailView`, `KnowledgeNode` alt türleri (`GetDisplaySummary`, `GetEpistemicBanner`) | `DomainAndOopTests.KnowledgeNode_Subtypes_Exhibit_Polymorphic_DisplaySummary_And_EpistemicStatus` |
 | FR-03 | `SearchExplorerView`, `ExplorationService.SearchNodesAsync`, `EfKnowledgeRepository.SearchAsync` | `SqliteIntegrationTests.Search_And_Filters_Return_Accurate_Results` |
-| FR-04 | `AtlasMapView` (`DevExpress.XtraDiagram.DiagramControl`), `ExplorationService.GetKnowledgeMapAsync` | Harita oluşturma, odak çevresi ve çift tıkla düğüm ayrıntısı geçişi |
+| FR-04 | `AtlasMapView` (`DiagramControl`: 1-adım vurgulama, ısı haritası, PNG/SVG dışa aktarma), `KnowledgeMapAnalyzer`, `ExplorationService.GetKnowledgeMapAsync` | `KnowledgeMapAnalyzerTests` (1-adım komşuluk, ısı haritası istatistikleri, en kısa yol) |
 | FR-05 | `RoutesView`, `IExplorationStrategy`, `CuriosityFirstStrategy`, `BalancedLearningStrategy` | `DomainAndOopTests.Strategies_Produce_Distinct_Ordered_Valid_Paths_Without_Duplicate_Steps` |
 | FR-06 | `NodeProgress`, `ProgressService.SetNodeProgressAsync`, `NodeDetailView`, `RoutesView` | `DomainAndOopTests.NodeProgress_Follows_StateMachine_Transitions` & `SqliteIntegrationTests.Progress_Bookmarks_And_Journal_Persist_Across_Service_Reloads` |
 | FR-07 | `Bookmark`, `JournalEntry`, `PersonalTraceView`, `NodeDetailView` | `SqliteIntegrationTests.Progress_Bookmarks_And_Journal_Persist_Across_Service_Reloads` |

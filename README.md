@@ -24,7 +24,7 @@ KozmikAtlas.sln
 
 - **Dört Keşif Alanı ve 52 Kürasyonlu Düğüm:** 20 ana soru, 12 temel kavram, 10 bilimsel hipotez, 10 kanıt, 16 doğrulanabilir bilimsel kaynak, 60+ yönlü ilişki ve 4 hazır keşif rotası.
 - **Zengin Kartlı Arayüz ve Koyu/Açık Tema:** DevExpress `WXI` / `WXI Darkness` tema geçişi (kalıcı yerel tercih), Düğüm Ayrıntısında renk kodlu epistemik bilgi kartları, tıklanabilir etiket rozetleri ve alan ilerleme çubukları.
-- **2B Etkileşimli Bilgi Haritası (`DevExpress DiagramControl`):** Renk kodlu düğümler, yönlü ilişki okları, Sugiyama/Ağaç otomatik yerleşimi, harita içi canlı arama, düğüm türü filtreleri, odak düğüm çevresi ve çift tıkla ayrıntıya geçiş.
+- **Gelişmiş 2B Etkileşimli Bilgi Haritası (`DevExpress DiagramControl`):** Renk kodlu düğümler, **İlerleme Isı Haritası Modu**, seçili düğüm için **1-adım bağlantı vurgulama**, harita içi canlı arama, düğüm türü filtreleri, yakınlaştırma (`+`/`−`), tıklanabilir komşu listesi ve **PNG/SVG görsel dışa aktarma**.
 - **Strateji Tabanlı Rota Üretimi (`IExplorationStrategy`):** `CuriosityFirstStrategy` (Merak Odaklı) ve `BalancedLearningStrategy` (Dengeli Öğrenme) stratejileriyle taslak üretme ve veritabanına kaydetme.
 - **Hipotez / Kanıt / Kaynak Karşılaştırması:** Tek tıkla hazır bilimsel tartışma çiftleri (`Şişme vs Döngüsel`, `Karanlık Madde vs MOND`, `RNA vs Hidrotermal`, `GNWT vs IIT`) ve destekleyen/sorgulayan kanıt kartları.
 - **Kişisel Keşif İzi ve Grafikli Rapor (`DevExpress ChartControl`):** İlerleme durum makinesi, yer imleri, günlük notları, alan bazlı yığılmış çubuk grafik ve tek tıkla yazdırılabilir **HTML/PDF Keşif Raporu dışa aktarma**.
