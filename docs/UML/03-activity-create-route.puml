@@ -1,0 +1,25 @@
+@startuml
+skinparam shadowing false
+start
+:Kullanıcı alan ve rota tercihi seçer;
+:Uygulama tercihleri doğrular;
+if (Tercihler geçerli mi?) then (Evet)
+  :İlgili düğümleri ve ilişkileri yükle;
+  :Seçili IExplorationStrategy ile adayları sırala;
+  if (Yeterli bağlantılı düğüm var mı?) then (Evet)
+    :Durumu Draft olan ExplorationPath oluştur;
+    :Kullanıcıya adımları göster;
+    if (Kullanıcı rotayı kaydediyor mu?) then (Evet)
+      :Rota ve PathStep kayıtlarını transaction ile kaydet;
+      :Başarı ve ilk adımı göster;
+    else (Hayır)
+      :Taslağı geçici olarak göster;
+    endif
+  else (Hayır)
+    :Alternatif alan/filtre öner;
+  endif
+else (Hayır)
+  :Anlaşılır doğrulama mesajı göster;
+endif
+stop
+@enduml

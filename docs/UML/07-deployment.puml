@@ -1,0 +1,27 @@
+@startuml
+skinparam shadowing false
+node "Kullanıcının Windows bilgisayarı" as PC {
+  artifact "Kozmik Atlas Setup / Publish" as Installer
+  node ".NET Windows Desktop Runtime\n(self-contained ise paket içinde)" as Runtime
+  node "Uygulama klasörü" as AppDir {
+    artifact "KozmikAtlas.WinForms.exe" as EXE
+    artifact "DevExpress bileşenleri" as DX
+    artifact "Uygulama DLL'leri" as DLL
+  }
+  database "%LocalAppData%/KozmikAtlas/atlas.db" as LocalDB
+  folder "%LocalAppData%/KozmikAtlas/Settings" as Settings
+  folder "%LocalAppData%/KozmikAtlas/Logs" as Logs
+}
+cloud "İsteğe bağlı dış AI API'si" as AI
+Installer --> AppDir : kurar / yayımlar
+EXE --> Runtime
+EXE --> LocalDB : EF Core / SQLite
+EXE --> Settings : yerel sağlayıcı yapılandırması
+EXE --> Logs : hata/teşhis
+EXE ..> AI : HTTPS; anahtar yerel yapılandırmadan
+note right of AI
+API anahtarı setup/EXE/repoya
+sabit yazılmaz. Sağlayıcı kurulumu
+ve olası kullanım maliyeti açıklanır.
+end note
+@enduml

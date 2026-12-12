@@ -1,0 +1,31 @@
+# .NET / Visual Studio
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+publish/
+
+# Local SQLite databases & secrets (NFR-06)
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+appsettings.Local.json
+appsettings.*.local.json
+settings.json
+.env
+*.secret
+
+# OS / Editors
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log

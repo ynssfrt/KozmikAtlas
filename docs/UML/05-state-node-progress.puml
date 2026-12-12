@@ -1,0 +1,13 @@
+@startuml
+skinparam shadowing false
+[*] --> NotStarted
+NotStarted --> InProgress : düğüm açılır / ilerlemeye başla
+InProgress --> Completed : tamamlandı olarak işaretle
+Completed --> InProgress : yeniden incele / durumu geri al
+InProgress --> NotStarted : ilerlemeyi sıfırla [onaylandı]
+Completed --> NotStarted : ilerlemeyi sıfırla [onaylandı]
+note right of Completed
+CompletedAt atanır.
+Durum değişikliği yerel DB'ye kaydedilir.
+end note
+@enduml

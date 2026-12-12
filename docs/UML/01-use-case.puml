@@ -1,0 +1,44 @@
+@startuml
+left to right direction
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam actorStyle awesome
+actor "Gezgin" as Explorer
+actor "İçerik Düzenleyici" as Curator
+actor "Yapay Zekâ Servisi" as AI
+rectangle "Kozmik Atlas" {
+  usecase "Keşif alanı seç" as UC1
+  usecase "Soru / düğüm incele" as UC2
+  usecase "Kaynakları görüntüle" as UC3
+  usecase "Bilgi haritasında gezin" as UC4
+  usecase "Ara ve filtrele" as UC5
+  usecase "Keşif rotası oluştur / aç" as UC6
+  usecase "İlerlemeyi kaydet" as UC7
+  usecase "Yer imi ve kişisel not yönet" as UC8
+  usecase "Hipotezleri karşılaştır" as UC9
+  usecase "AI rehberine soru sor" as UC10
+  usecase "Keşif özetini görüntüle" as UC11
+  usecase "Düğüm ve ilişkileri CRUD yönet" as UC12
+  usecase "Kaynakları yönet" as UC13
+  usecase "Keşif rotalarını yönet" as UC14
+}
+Explorer --> UC1
+Explorer --> UC2
+Explorer --> UC4
+Explorer --> UC5
+Explorer --> UC6
+Explorer --> UC7
+Explorer --> UC8
+Explorer --> UC9
+Explorer --> UC10
+Explorer --> UC11
+UC2 .> UC3 : <<include>>
+Curator --> UC12
+Curator --> UC13
+Curator --> UC14
+AI --> UC10
+note bottom of Curator
+MVP'de roller mantıksal sorumluluklardır;
+zorunlu bir giriş/hesap sistemi öngörülmez.
+end note
+@enduml

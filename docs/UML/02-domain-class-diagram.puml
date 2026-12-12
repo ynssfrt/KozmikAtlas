@@ -1,0 +1,135 @@
+@startuml
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+hide empty members
+abstract class KnowledgeNode {
+  +Id: Guid
+  +Title: string
+  +Summary: string
+  +Domain: DomainKind
+  +Difficulty: DifficultyLevel
+  +Rename(title: string): void
+  +UpdateSummary(summary: string): void
+  +{abstract} GetDisplaySummary(): string
+}
+class QuestionNode {
+  +QuestionText: string
+  +LearningObjective: string
+  +GetDisplaySummary(): string
+}
+class ConceptNode {
+  +Definition: string
+  +GetDisplaySummary(): string
+}
+class HypothesisNode {
+  +Claim: string
+  +UncertaintyNote: string
+  +GetDisplaySummary(): string
+}
+class EvidenceNode {
+  +EvidenceDescription: string
+  +Strength: EvidenceStrength
+  +GetDisplaySummary(): string
+}
+KnowledgeNode <|-- QuestionNode
+KnowledgeNode <|-- ConceptNode
+KnowledgeNode <|-- HypothesisNode
+KnowledgeNode <|-- EvidenceNode
+
+class KnowledgeRelation {
+  +Id: Guid
+  +RelationType: RelationType
+  +Label: string
+}
+KnowledgeNode "1" <-- "0..*" KnowledgeRelation : source
+KnowledgeNode "1" <-- "0..*" KnowledgeRelation : target
+
+class Source {
+  +Id: Guid
+  +Title: string
+  +Publisher: string
+  +Url: Uri
+  +AccessedAt: DateTime
+  +ReliabilityNote: string
+}
+class EvidenceSource {
+  +EvidenceNodeId: Guid
+  +SourceId: Guid
+  +Note: string
+}
+EvidenceNode "1" -- "0..*" EvidenceSource
+Source "1" -- "0..*" EvidenceSource
+
+class ExplorationPath {
+  +Id: Guid
+  +Title: string
+  +Description: string
+  +Status: PathStatus
+  +Publish(): void
+  +Archive(): void
+}
+class PathStep {
+  +StepOrder: int
+  +IsOptional: bool
+  +Prompt: string
+}
+ExplorationPath "1" *-- "1..*" PathStep
+KnowledgeNode "1" <-- "0..*" PathStep : chosen node
+
+class ExplorerProfile {
+  +Id: Guid
+  +DisplayName: string
+}
+class NodeProgress {
+  +Id: Guid
+  +Status: ProgressStatus
+  +LastViewedAt: DateTime?
+  +CompletedAt: DateTime?
+  +MarkInProgress(): void
+  +MarkCompleted(): void
+}
+class Bookmark {
+  +Id: Guid
+  +CreatedAt: DateTime
+}
+class JournalEntry {
+  +Id: Guid
+  +Title: string
+  +Body: string
+  +CreatedAt: DateTime
+  +UpdatedAt: DateTime
+}
+ExplorerProfile "1" -- "0..*" NodeProgress
+ExplorerProfile "1" -- "0..*" Bookmark
+ExplorerProfile "1" -- "0..*" JournalEntry
+KnowledgeNode "1" -- "0..*" NodeProgress
+KnowledgeNode "1" -- "0..*" Bookmark
+KnowledgeNode "0..1" -- "0..*" JournalEntry : about
+
+interface IExplorationStrategy {
+  +Name: string
+  +BuildPath(candidates, preferences): ExplorationPath
+}
+class CuriosityFirstStrategy
+class BalancedLearningStrategy
+IExplorationStrategy <|.. CuriosityFirstStrategy
+IExplorationStrategy <|.. BalancedLearningStrategy
+
+interface IKnowledgeRepository {
+  +GetWithSourcesAsync(id): Task<KnowledgeNode>
+  +SearchAsync(criteria): Task<IReadOnlyList<KnowledgeNode>>
+}
+class EfKnowledgeRepository
+IKnowledgeRepository <|.. EfKnowledgeRepository
+
+interface IAiGuide {
+  +ExplainAsync(nodeId, question): Task<AiAnswer>
+}
+class AiGuideService
+IAiGuide <|.. AiGuideService
+note right of KnowledgeNode
+EF Core TPH eşlemesi değerlendirilecek.
+Domain nesneleri geçerli durumlarını
+koruyan metotlarla değiştirilecek.
+end note
+@enduml

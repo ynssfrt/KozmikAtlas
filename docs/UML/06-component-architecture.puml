@@ -1,0 +1,45 @@
+@startuml
+skinparam componentStyle rectangle
+skinparam shadowing false
+package "Kozmik Atlas" {
+  [WinForms UI\nDevExpress Controls] as UI
+  package "Application" {
+    [ExplorationService] as Explore
+    [KnowledgeManagementService] as Manage
+    [ProgressService] as Progress
+    [AiGuideService] as AIService
+    [ReportService] as Report
+  }
+  package "Domain" {
+    [KnowledgeNode hierarchy] as Nodes
+    [Relations / Sources / Paths] as Core
+    [Domain Rules] as Rules
+  }
+  package "Infrastructure" {
+    [EF Core Repositories] as Repo
+    database "SQLite DB" as DB
+    [AI Provider Adapter] as Adapter
+    [Seed / Migration / Settings] as Bootstrap
+  }
+}
+cloud "External AI Provider" as ExternalAI
+UI --> Explore
+UI --> Manage
+UI --> Progress
+UI --> AIService
+UI --> Report
+Explore --> Nodes
+Explore --> Core
+Manage --> Rules
+Progress --> Rules
+AIService --> Nodes
+AIService --> Adapter
+Repo ..> Nodes : maps/persists
+Repo --> DB
+Bootstrap --> DB
+Adapter --> ExternalAI : HTTPS
+note bottom of UI
+Formlar doğrudan DbContext veya HTTP
+çağrısı yapmaz.
+end note
+@enduml

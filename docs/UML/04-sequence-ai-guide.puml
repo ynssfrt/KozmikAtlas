@@ -1,0 +1,33 @@
+@startuml
+skinparam shadowing false
+autonumber
+actor Gezgin
+boundary "QuestionDetailForm" as UI
+control "AiGuideService" as App
+interface "IKnowledgeRepository" as Repo
+interface "IAiTextGenerator" as Provider
+entity "AtlasDbContext / SQLite" as DB
+cloud "Harici AI API" as API
+
+Gezgin -> UI: Seçili soru için açıklama iste
+UI -> App: ExplainAsync(nodeId, userQuestion)
+App -> Repo: GetWithSourcesAsync(nodeId)
+Repo -> DB: Düğüm + ilişkili kaynakları sorgula
+DB --> Repo: Düğüm ve kaynak metaverisi
+Repo --> App: KnowledgeContext
+App -> App: Kaynak bağlamı ve belirsizlik notlarını hazırla
+App -> Provider: GenerateAsync(context, question)
+Provider -> API: HTTPS isteği (anahtar yerel ayardan)
+alt Başarılı yanıt
+  API --> Provider: Üretilen metin
+  Provider --> App: AiDraft
+  App -> App: Yanıt biçimi / kaynak listesi kontrolü
+  App --> UI: AiAnswer + kaynaklar + uyarı
+  UI --> Gezgin: Yanıtı ve kaynak bağlantılarını göster
+else Anahtar/bağlantı/limit hatası
+  API --> Provider: Hata veya zaman aşımı
+  Provider --> App: AiUnavailable sonucu
+  App --> UI: Kullanıcı dostu hata ve tekrar deneme bilgisi
+  UI --> Gezgin: Temel keşif özellikleri kullanılabilir kalır
+end
+@enduml

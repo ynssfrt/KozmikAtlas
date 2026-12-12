@@ -1,0 +1,89 @@
+@startuml
+hide methods
+hide stereotypes
+skinparam linetype ortho
+skinparam shadowing false
+entity "KnowledgeNode" as Node {
+  * Id : GUID
+  --
+  Title : string
+  Summary : string
+  Domain : enum
+  NodeType : discriminator
+}
+entity "KnowledgeRelation" as Rel {
+  * Id : GUID
+  --
+  SourceNodeId : GUID
+  TargetNodeId : GUID
+  RelationType : enum
+}
+entity "Source" as Source {
+  * Id : GUID
+  --
+  Title : string
+  Url : string
+  AccessedAt : datetime
+}
+entity "EvidenceSource" as ES {
+  * EvidenceNodeId : GUID
+  * SourceId : GUID
+  --
+  Note : string
+}
+entity "ExplorationPath" as Path {
+  * Id : GUID
+  --
+  Title : string
+  Status : enum
+}
+entity "PathStep" as Step {
+  * PathId : GUID
+  * StepOrder : int
+  --
+  NodeId : GUID
+  IsOptional : bool
+}
+entity "ExplorerProfile" as Profile {
+  * Id : GUID
+  --
+  DisplayName : string
+}
+entity "NodeProgress" as Progress {
+  * Id : GUID
+  --
+  ProfileId : GUID
+  NodeId : GUID
+  Status : enum
+}
+entity "Bookmark" as Bookmark {
+  * Id : GUID
+  --
+  ProfileId : GUID
+  NodeId : GUID
+}
+entity "JournalEntry" as Journal {
+  * Id : GUID
+  --
+  ProfileId : GUID
+  NodeId : GUID?
+  Body : text
+}
+Node ||--o{ Rel : source
+Node ||--o{ Rel : target
+Node ||--o{ ES
+Source ||--o{ ES
+Path ||--|{ Step
+Node ||--o{ Step
+Profile ||--o{ Progress
+Node ||--o{ Progress
+Profile ||--o{ Bookmark
+Node ||--o{ Bookmark
+Profile ||--o{ Journal
+Node |o--o{ Journal
+note bottom of Node
+QuestionNode, ConceptNode,
+HypothesisNode and EvidenceNode are
+subtypes represented by NodeType (TPH).
+end note
+@enduml
