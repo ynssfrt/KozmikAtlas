@@ -1,18 +1,22 @@
-# 06 — Gereksinim / Tasarım / Test İzlenebilirliği (Başlangıç)
+# 06 — Gereksinim / Tasarım / Test İzlenebilirliği (Güncel MVP)
 
-| Gereksinim | Tasarım karşılığı | Planlanan doğrulama |
+| Gereksinim | Gerçekleştirilen Kod Karşılığı | Doğrulama / Test Karşılığı |
 |---|---|---|
-| FR-01/02 | DashboardForm, QuestionDetailForm, KnowledgeNode | UI testi: dört alan, tür ve kaynak bilgisi görünür. |
-| FR-03 | SearchService / search criteria | Test: başlık, açıklama ve filtre birleşimi. |
-| FR-04 | AtlasMapForm + KnowledgeRelation + DiagramControl | Entegrasyon testi: düğüm seçimi ve komşu düğüm açma. |
-| FR-05 | IExplorationStrategy + iki strateji | Birim testi: rota adım sayısı, yinelenen adım yok, filtre tercihi korunur. |
-| FR-06 | NodeProgress + ProgressService | DB entegrasyon testi: durum ve timestamp kalıcılığı. |
-| FR-07 | Bookmark / JournalEntry | DB entegrasyon testi: ekle/sil ve restart sonrası okuma. |
-| FR-08/09 | KnowledgeManagementService + EF repository | CRUD entegrasyon testleri ve invalid input testleri. |
-| FR-10 | IAiGuide + AI provider adapter | Başarılı yanıt, missing key, timeout ve rate-limit testleri. |
-| FR-11 | HypothesisComparisonService / KnowledgeRelation | İki hipotezin kaynakları ve belirsizlikleri görüntülenir. |
-| NFR-05 | Solution katman bağımlılıkları | Kod inceleme: WinForms projesinde DbContext/HttpClient doğrudan çağrısı yok. |
-| NFR-06 | User settings + .gitignore | Git geçmişi ve publish klasörü gizli anahtar taraması. |
-| NFR-07 | Publish/setup test senaryosu | İkinci/temiz Windows hesabında kurulum kabul listesi. |
-
-Bu tablo ilk tasarımdır. Sınıf ve dosya adları gerçek uygulamaya dönüştükçe güncellenecektir.
+| FR-01 | `DashboardView`, `ExplorationService.GetDomainOverviewsAsync` | `SqliteIntegrationTests.Seeding_Is_Idempotent_And_Populates_All_Four_Domains` |
+| FR-02 | `NodeDetailView`, `KnowledgeNode` alt türleri (`GetDisplaySummary`, `GetEpistemicBanner`) | `DomainAndOopTests.KnowledgeNode_Subtypes_Exhibit_Polymorphic_DisplaySummary_And_EpistemicStatus` |
+| FR-03 | `SearchExplorerView`, `ExplorationService.SearchNodesAsync`, `EfKnowledgeRepository.SearchAsync` | `SqliteIntegrationTests.Search_And_Filters_Return_Accurate_Results` |
+| FR-04 | `AtlasMapView` (`DevExpress.XtraDiagram.DiagramControl`), `ExplorationService.GetKnowledgeMapAsync` | Harita oluşturma, odak çevresi ve çift tıkla düğüm ayrıntısı geçişi |
+| FR-05 | `RoutesView`, `IExplorationStrategy`, `CuriosityFirstStrategy`, `BalancedLearningStrategy` | `DomainAndOopTests.Strategies_Produce_Distinct_Ordered_Valid_Paths_Without_Duplicate_Steps` |
+| FR-06 | `NodeProgress`, `ProgressService.SetNodeProgressAsync`, `NodeDetailView`, `RoutesView` | `DomainAndOopTests.NodeProgress_Follows_StateMachine_Transitions` & `SqliteIntegrationTests.Progress_Bookmarks_And_Journal_Persist_Across_Service_Reloads` |
+| FR-07 | `Bookmark`, `JournalEntry`, `PersonalTraceView`, `NodeDetailView` | `SqliteIntegrationTests.Progress_Bookmarks_And_Journal_Persist_Across_Service_Reloads` |
+| FR-08 | `ContentManagementView`, `NodeEditorDialog`, `RelationEditorDialog`, `KnowledgeManagementService` | `SqliteIntegrationTests.Crud_Validation_And_Source_Evidence_Linking_Work_EndToEnd` & `DomainAndOopTests.Encapsulation_Rejects_Invalid_Title_Summary_Url_SelfLink_And_EmptyPathPublish` |
+| FR-09 | `Source`, `EvidenceSource`, `SourceEditorDialog`, `ContentManagementView` | `SqliteIntegrationTests.Crud_Validation_And_Source_Evidence_Linking_Work_EndToEnd` |
+| FR-10 | `AiGuideView`, `AiSettingsDialog`, `AiGuideService`, `GeminiAiTextGenerator` | `AiGuideAndArchitectureTests.AiGuideService_Returns_Grounded_Answer_With_Sources_And_Disclaimer` & `GeminiGenerator_Handles_Missing_ApiKey_Gracefully_Without_Throwing` |
+| FR-11 | `HypothesisCompareView`, `ExplorationService.CompareHypothesesAsync` | `SqliteIntegrationTests.HypothesisComparison_Shows_Alternative_Pair_Evidences_And_Sources` |
+| FR-12 | `ReportSummaryView`, `ReportService.GetDiscoveryReportAsync` | `SqliteIntegrationTests.Progress_Bookmarks_And_Journal_Persist_Across_Service_Reloads` |
+| FR-13 | `AiGuideView` (doğrulanabilir kaynak tablosu + epistemik uyarı şeridi) | `AiGuideAndArchitectureTests.AiGuideService_Returns_Grounded_Answer_With_Sources_And_Disclaimer` |
+| NFR-01 | `KnowledgeEpistemicStatus`, renk kodlu rozetler ve `GetEpistemicBanner()` | `DomainAndOopTests` |
+| NFR-02 | `%LocalAppData%\KozmikAtlas\atlas.db` (EF Core + SQLite) | `SqliteIntegrationTests` (yeni `ServiceProvider` ile yeniden açılış doğrulaması) |
+| NFR-03 | `DomainValidationException` ve Türkçe hata mesajları | `DomainAndOopTests` & `SqliteIntegrationTests` |
+| NFR-04/06 | `JsonUserSettingsStore`, `FileAppLogger` (anahtar maskeleme), `.gitignore` | `AiGuideAndArchitectureTests.FileAppLogger_Redacts_Gemini_ApiKeys_From_Logs` |
+| NFR-05 | Katmanlı çözüm; UI projesi `DbContext`/`HttpClient` kullanmaz | `AiGuideAndArchitectureTests.Nfr05_WinForms_Views_And_Dialogs_Do_Not_Reference_DbContext_Or_HttpClient_Directly` |
