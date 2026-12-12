@@ -15,9 +15,12 @@ public sealed class LocalDataPaths
 
     public LocalDataPaths(string? customRoot = null)
     {
-        RootDirectory = string.IsNullOrWhiteSpace(customRoot)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KozmikAtlas")
-            : customRoot;
+        var envOverride = Environment.GetEnvironmentVariable("KOZMIK_ATLAS_DATA_DIR");
+        RootDirectory = !string.IsNullOrWhiteSpace(customRoot)
+            ? customRoot
+            : !string.IsNullOrWhiteSpace(envOverride)
+                ? envOverride
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KozmikAtlas");
 
         DatabasePath = Path.Combine(RootDirectory, "atlas.db");
         SettingsDirectory = Path.Combine(RootDirectory, "Settings");

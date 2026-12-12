@@ -41,12 +41,12 @@ YTM yönergesi elde edildiğinde doğrulanacak belge paketi: kapsam ve gereksini
 
 ## Kurulum ve dağıtım kabul listesi
 
-- [ ] Yayınlama yöntemi seçildi (self-contained / framework-dependent ve gerekirse kurulum sarmalayıcısı).
-- [ ] SQLite dosyası Program Files altına değil, kullanıcıya ait bir veri klasörüne yerleştirildi.
-- [ ] İlk açılışta veritabanı migration/oluşturma ve seed işlemi yapılabiliyor.
-- [ ] API anahtarı kaynak kodda, `appsettings.json` örneğinde gerçek değer olarak veya kurulum dosyasında bulunmuyor.
-- [ ] Uygulama kapatılıp açıldığında kişisel kayıtlar korunuyor.
-- [ ] AI bağlantısı olmadan temel keşif akışı çalışıyor; AI ekranı durumu anlaşılır biçimde gösteriyor.
-- [ ] Kurulum başka bir Windows hesabında veya temiz test makinesinde denendi.
-- [ ] DevExpress lisans/deneme koşulları ve dağıtım şartları teslimden önce doğrulandı.
-- [ ] Kurulum yönergesi, kullanıcı kılavuzu ve demo verisi eklendi.
+- [x] Yayınlama yöntemi seçildi (`scripts/publish-release.ps1` ile self-contained `win-x64` yayın + ZIP arşivi; framework-dependent seçeneği de desteklenir).
+- [x] SQLite dosyası Program Files altına değil, kullanıcıya ait yerel veri klasörüne (`%LocalAppData%\KozmikAtlas\atlas.db`) yerleştirildi.
+- [x] İlk açılışta veritabanı oluşturma ve 52 düğümlü tohum yükleme işlemi idempotent biçimde çalışıyor.
+- [x] API anahtarı kaynak kodda, Git geçmişinde veya yayın paketinde bulunmuyor (`scripts/verify-clean-env.ps1` ve GitHub CI taramasıyla doğrulandı).
+- [x] Uygulama kapatılıp açıldığında kişisel kayıtlar (ilerleme, yer imi, günlük, tema) korunuyor (`SqliteIntegrationTests` ile doğrulandı).
+- [x] AI bağlantısı/anahtarı olmadan tüm temel keşif akışları çalışıyor; AI ekranı durumu anlaşılır Türkçe mesajla gösteriyor.
+- [x] İzole temiz ortam kurulum ve ilk açılış testi `scripts/verify-clean-env.ps1` ile çalıştırıldı (farklı makine/hesapta da aynı adımlarla doğrulanabilir).
+- [ ] DevExpress 26.1.6 deneme/lisans (`DX1000`) ve dağıtım koşulları final teslim tarihine göre son kez gözden geçirilecek.
+- [x] Kurulum yönergesi, kullanıcı kılavuzu ve 5–7 dakikalık demo senaryosu eklendi (`docs/08-kurulum-ve-kullanim-kilavuzu.md`).

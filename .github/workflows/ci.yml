@@ -1,0 +1,38 @@
+name: Kozmik Atlas CI (Core & Tests)
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore Core and Test projects
+        run: dotnet restore tests/KozmikAtlas.Tests/KozmikAtlas.Tests.csproj
+
+      - name: Build Core and Test projects
+        run: dotnet build tests/KozmikAtlas.Tests/KozmikAtlas.Tests.csproj -c Release --no-restore
+
+      - name: Run xUnit Test Suite (Domain, SQLite, GoF Patterns, NFR-05/06)
+        run: dotnet test tests/KozmikAtlas.Tests/KozmikAtlas.Tests.csproj -c Release --no-build --verbosity normal
+
+      - name: Secret Safety Check (NFR-06)
+        shell: pwsh
+        run: |
+          $hits = Select-String -Path "src/**/*.cs","docs/**/*.md","README.md" -Pattern "AIza[0-9A-Za-z\-_]{20,}" -ErrorAction SilentlyContinue
+          if ($hits) {
+            Write-Error "Olası Google Gemini API anahtarı kaynak dosyalarda tespit edildi!"
+            exit 1
+          }
+          Write-Host "NFR-06 gizli anahtar taraması temiz."

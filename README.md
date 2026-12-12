@@ -41,6 +41,23 @@ KozmikAtlas.sln
    ```
 2. İlk açılışta veritabanı otomatik olarak `%LocalAppData%\KozmikAtlas\atlas.db` konumunda oluşturulur ve başlangıç içeriği yüklenir.
 
+## Yayın Paketi ve Temiz Ortam Doğrulaması (M7)
+
+Visual Studio gerektirmeyen self-contained `win-x64` yayın paketi ve ZIP arşivi oluşturmak için:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\publish-release.ps1 -CreateZip
+```
+
+Yayın paketini izole ve boş bir `LOCALAPPDATA` ortamında test etmek, ilk açılış SQLite veritabanı oluşumunu ve Git/yayın gizli anahtar taramasını (NFR-06/07) doğrulamak için:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\verify-clean-env.ps1
+```
+
+Ayrıntılı kurulum, kullanım ve 5–7 dakikalık sunum akışı için bkz. `docs/08-kurulum-ve-kullanim-kilavuzu.md`.
+Tasarım kalıpları ve ADR belgeleri için bkz. `docs/07-tasarim-kaliplari-ve-adr.md` ve `docs/UML/09-design-patterns.puml`.
+
 ## Google Gemini API Yapılandırması ve Güvenlik
 
 - API anahtarı kaynak koda, Git geçmişine veya yayın paketine **asla yazılmaz**.
