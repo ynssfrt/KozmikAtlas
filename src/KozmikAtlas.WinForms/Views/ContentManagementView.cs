@@ -1,0 +1,393 @@
+using DevExpress.XtraEditors;
+using DevExpress.XtraGrid;
+using DevExpress.XtraGrid.Views.Grid;
+using DevExpress.XtraTab;
+using KozmikAtlas.Application.DTOs;
+using KozmikAtlas.Application.Services;
+using KozmikAtlas.WinForms.Dialogs;
+using KozmikAtlas.WinForms.Navigation;
+using KozmikAtlas.WinForms.Theme;
+
+namespace KozmikAtlas.WinForms.Views;
+
+public sealed class ContentManagementView : XtraUserControl
+{
+    private readonly ExplorationService _explorationService;
+    private readonly KnowledgeManagementService _managementService;
+    private readonly INavigationHost _nav;
+
+    private readonly GridControl _nodesGrid = new();
+    private readonly GridView _nodesView = new();
+
+    private readonly GridControl _relationsGrid = new();
+    private readonly GridView _relationsView = new();
+
+    private readonly GridControl _sourcesGrid = new();
+    private readonly GridView _sourcesView = new();
+    private readonly LookUpEdit _lkpEvidenceForLink = new();
+    private readonly TextEdit _txtLinkNote = new();
+
+    private readonly GridControl _pathsGrid = new();
+    private readonly GridView _pathsView = new();
+
+    private IReadOnlyList<NodeSummaryDto> _cachedNodes = Array.Empty<NodeSummaryDto>();
+    private IReadOnlyList<SourceDto> _cachedSources = Array.Empty<SourceDto>();
+
+    public ContentManagementView(
+        ExplorationService explorationService,
+        KnowledgeManagementService managementService,
+        INavigationHost nav)
+    {
+        _explorationService = explorationService;
+        _managementService = managementService;
+        _nav = nav;
+        InitializeLayout();
+    }
+
+    private void InitializeLayout()
+    {
+        Dock = DockStyle.Fill;
+        BackColor = AtlasTheme.SurfaceBg;
+        Padding = new Padding(12);
+
+        var tabs = new XtraTabControl { Dock = DockStyle.Fill };
+
+        // Tab 1: Nodes CRUD
+        var tabNodes = new XtraTabPage { Text = "Bilgi Düğümleri (CRUD)" };
+        BuildNodesTab(tabNodes);
+
+        // Tab 2: Relations CRUD
+        var tabRelations = new XtraTabPage { Text = "İlişkiler (CRUD)" };
+        BuildRelationsTab(tabRelations);
+
+        // Tab 3: Sources & Evidence Linking CRUD
+        var tabSources = new XtraTabPage { Text = "Kaynaklar ve Kanıt Bağlantıları (CRUD)" };
+        BuildSourcesTab(tabSources);
+
+        // Tab 4: Paths Management
+        var tabPaths = new XtraTabPage { Text = "Keşif Rotaları Yönetimi" };
+        BuildPathsTab(tabPaths);
+
+        tabs.TabPages.AddRange(new[] { tabNodes, tabRelations, tabSources, tabPaths });
+        Controls.Add(tabs);
+    }
+
+    private void BuildNodesTab(XtraTabPage page)
+    {
+        var bar = new Panel { Dock = DockStyle.Top, Height = 44, Padding = new Padding(8, 6, 8, 6) };
+        var btnAdd = CreateButton("+ Yeni Düğüm Ekle", 8, 150, AtlasTheme.EvidenceColor, async () => await AddNodeAsync());
+        var btnEdit = CreateButton("Seçiliyi Düzenle", 166, 130, AtlasTheme.NavyPrimary, async () => await EditSelectedNodeAsync());
+        var btnDelete = CreateButton("Seçiliyi Sil", 304, 110, Color.FromArgb(185, 28, 28), async () => await DeleteSelectedNodeAsync());
+        var btnOpen = CreateButton("Ayrıntıda Gör →", 422, 130, AtlasTheme.TealAccent, async () =>
+        {
+            if (_nodesView.GetFocusedRow() is NodeRow r)
+                await _nav.OpenNodeDetailAsync(r.Id);
+        });
+        bar.Controls.AddRange(new Control[] { btnAdd, btnEdit, btnDelete, btnOpen });
+
+        ConfigureGrid(_nodesGrid, _nodesView);
+        _nodesView.DoubleClick += async (_, _) => await EditSelectedNodeAsync();
+
+        page.Controls.Add(_nodesGrid);
+        page.Controls.Add(bar);
+    }
+
+    private void BuildRelationsTab(XtraTabPage page)
+    {
+        var bar = new Panel { Dock = DockStyle.Top, Height = 44, Padding = new Padding(8, 6, 8, 6) };
+        var btnAdd = CreateButton("+ Yeni İlişki Ekle", 8, 150, AtlasTheme.EvidenceColor, async () => await AddRelationAsync());
+        var btnDelete = CreateButton("Seçili İlişkiyi Sil", 166, 135, Color.FromArgb(185, 28, 28), async () => await DeleteSelectedRelationAsync());
+        bar.Controls.AddRange(new Control[] { btnAdd, btnDelete });
+
+        ConfigureGrid(_relationsGrid, _relationsView);
+        page.Controls.Add(_relationsGrid);
+        page.Controls.Add(bar);
+    }
+
+    private void BuildSourcesTab(XtraTabPage page)
+    {
+        var bar = new Panel { Dock = DockStyle.Top, Height = 82, Padding = new Padding(8, 6, 8, 6) };
+        var btnAdd = CreateButton("+ Yeni Kaynak Ekle", 8, 150, AtlasTheme.EvidenceColor, async () => await AddSourceAsync());
+        var btnEdit = CreateButton("Kaynağı Düzenle", 166, 130, AtlasTheme.NavyPrimary, async () => await EditSelectedSourceAsync());
+        var btnDelete = CreateButton("Kaynağı Sil", 304, 105, Color.FromArgb(185, 28, 28), async () => await DeleteSelectedSourceAsync());
+
+        var lblLink = new LabelControl { Text = "Seçili Kaynağı Kanıta Bağla:", Location = new Point(8, 50) };
+        lblLink.Appearance.Font = AtlasTheme.BoldBodyFont;
+
+        _lkpEvidenceForLink.Location = new Point(190, 46);
+        _lkpEvidenceForLink.Size = new Size(310, 26);
+        _lkpEvidenceForLink.Properties.DisplayMember = "Title";
+        _lkpEvidenceForLink.Properties.ValueMember = "Id";
+        _lkpEvidenceForLink.Properties.NullText = "Kanıt düğümü seçin...";
+        _lkpEvidenceForLink.Properties.ShowHeader = false;
+
+        _txtLinkNote.Location = new Point(508, 46);
+        _txtLinkNote.Size = new Size(210, 26);
+        _txtLinkNote.Properties.NullValuePrompt = "Bağlantı notu (isteğe bağlı)...";
+
+        var btnLink = new SimpleButton { Text = "Kanıta Bağla", Location = new Point(726, 44), Size = new Size(110, 28) };
+        btnLink.Appearance.BackColor = AtlasTheme.TealAccent;
+        btnLink.Appearance.ForeColor = Color.White;
+        btnLink.Appearance.Options.UseBackColor = true;
+        btnLink.Appearance.Options.UseForeColor = true;
+        btnLink.Click += async (_, _) => await LinkSelectedSourceToEvidenceAsync();
+
+        bar.Controls.AddRange(new Control[]
+        {
+            btnAdd, btnEdit, btnDelete, lblLink, _lkpEvidenceForLink, _txtLinkNote, btnLink
+        });
+
+        ConfigureGrid(_sourcesGrid, _sourcesView);
+        _sourcesView.DoubleClick += async (_, _) => await EditSelectedSourceAsync();
+
+        page.Controls.Add(_sourcesGrid);
+        page.Controls.Add(bar);
+    }
+
+    private void BuildPathsTab(XtraTabPage page)
+    {
+        var bar = new Panel { Dock = DockStyle.Top, Height = 44, Padding = new Padding(8, 6, 8, 6) };
+        var btnOpen = CreateButton("Rotayı Görüntüle →", 8, 155, AtlasTheme.NavyPrimary, async () =>
+        {
+            if (_pathsView.GetFocusedRow() is PathMgmtRow r)
+                await _nav.OpenRoutesAsync(r.Id);
+        });
+        var btnDelete = CreateButton("Seçili Rotayı Sil", 172, 135, Color.FromArgb(185, 28, 28), async () => await DeleteSelectedPathAsync());
+        bar.Controls.AddRange(new Control[] { btnOpen, btnDelete });
+
+        ConfigureGrid(_pathsGrid, _pathsView);
+        page.Controls.Add(_pathsGrid);
+        page.Controls.Add(bar);
+    }
+
+    private static SimpleButton CreateButton(string text, int x, int width, Color bg, Func<Task> onClick)
+    {
+        var btn = new SimpleButton { Text = text, Location = new Point(x, 7), Size = new Size(width, 28) };
+        btn.Appearance.BackColor = bg;
+        btn.Appearance.ForeColor = Color.White;
+        btn.Appearance.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
+        btn.Appearance.Options.UseBackColor = true;
+        btn.Appearance.Options.UseForeColor = true;
+        btn.Click += async (_, _) => await onClick();
+        return btn;
+    }
+
+    private static void ConfigureGrid(GridControl grid, GridView view)
+    {
+        grid.Dock = DockStyle.Fill;
+        grid.MainView = view;
+        grid.ViewCollection.Add(view);
+        view.OptionsBehavior.Editable = false;
+        view.OptionsView.ShowGroupPanel = false;
+        view.OptionsView.EnableAppearanceEvenRow = true;
+        view.RowHeight = 28;
+    }
+
+    public async Task RefreshDataAsync()
+    {
+        _cachedNodes = await _explorationService.SearchNodesAsync(new KnowledgeSearchCriteria());
+        _nodesGrid.DataSource = _cachedNodes.Select(n => new NodeRow(
+            n.Id, n.NodeTypeName, n.DomainName, n.Title, n.DifficultyName, n.EpistemicLabel, n.Tags)).ToList();
+        _nodesView.PopulateColumns();
+        if (_nodesView.Columns["Id"] is { } nId) nId.Visible = false;
+
+        var relations = await _managementService.GetAllRelationsAsync();
+        _relationsGrid.DataSource = relations.Select(r => new RelationMgmtRow(
+            r.Id, r.SourceNodeType, r.SourceNodeTitle, r.RelationTypeName, r.TargetNodeType, r.TargetNodeTitle, r.Label)).ToList();
+        _relationsView.PopulateColumns();
+        if (_relationsView.Columns["Id"] is { } rId) rId.Visible = false;
+
+        _cachedSources = await _managementService.GetAllSourcesAsync();
+        _sourcesGrid.DataSource = _cachedSources.Select(s => new SourceMgmtRow(
+            s.Id, s.Title, s.AuthorOrOrganization, s.Publisher, s.Url, s.AccessedAt.ToLocalTime().ToString("dd.MM.yyyy"))).ToList();
+        _sourcesView.PopulateColumns();
+        if (_sourcesView.Columns["Id"] is { } sId) sId.Visible = false;
+
+        var evidenceNodes = _cachedNodes.Where(n => n.NodeTypeName == "Kanıt")
+            .Select(n => new { n.Id, Title = $"[{n.DomainName}] {n.Title}" }).ToList();
+        _lkpEvidenceForLink.Properties.DataSource = evidenceNodes;
+
+        var paths = await _explorationService.GetAllPathsAsync();
+        _pathsGrid.DataSource = paths.Select(p => new PathMgmtRow(
+            p.Id, p.Title, p.DomainName, p.StrategyName, p.TotalSteps, p.StatusName)).ToList();
+        _pathsView.PopulateColumns();
+        if (_pathsView.Columns["Id"] is { } pId) pId.Visible = false;
+    }
+
+    private async Task AddNodeAsync()
+    {
+        using var dlg = new NodeEditorDialog();
+        if (dlg.ShowDialog(FindForm()) != DialogResult.OK || dlg.ResultRequest is null)
+            return;
+
+        var res = await _managementService.SaveNodeAsync(dlg.ResultRequest);
+        HandleResult(res.IsSuccess, res.Message);
+        if (res.IsSuccess)
+            await RefreshDataAsync();
+    }
+
+    private async Task EditSelectedNodeAsync()
+    {
+        if (_nodesView.GetFocusedRow() is not NodeRow row)
+            return;
+
+        var detail = await _explorationService.GetNodeDetailAsync(row.Id, markViewed: false);
+        if (detail is null)
+            return;
+
+        using var dlg = new NodeEditorDialog(detail);
+        if (dlg.ShowDialog(FindForm()) != DialogResult.OK || dlg.ResultRequest is null)
+            return;
+
+        var res = await _managementService.SaveNodeAsync(dlg.ResultRequest);
+        HandleResult(res.IsSuccess, res.Message);
+        if (res.IsSuccess)
+            await RefreshDataAsync();
+    }
+
+    private async Task DeleteSelectedNodeAsync()
+    {
+        if (_nodesView.GetFocusedRow() is not NodeRow row)
+            return;
+
+        // Data integrity rule 4: Show dependent records before confirming delete
+        var deps = await _managementService.GetNodeDependenciesAsync(row.Id);
+        var confirmMsg =
+            $"'{deps.NodeTitle}' düğümünü silmek üzeresiniz.\n\n" +
+            $"Bağlı kayıtlar:\n" +
+            $"• İlişki sayısı: {deps.RelationCount}\n" +
+            $"• Rota adımı sayısı: {deps.PathStepCount}\n" +
+            $"• İlerleme/Yer imi kaydı: {deps.ProgressCount} / {deps.BookmarkCount}\n" +
+            $"• Kanıt-kaynak bağı: {deps.EvidenceSourceCount}\n" +
+            $"• Günlük notları (korunur, düğüm bağı kalkar): {deps.JournalCount}\n\n" +
+            $"Silme işlemini onaylıyor musunuz?";
+
+        if (XtraMessageBox.Show(confirmMsg, "Silme Onayı ve Bağımlılık Özeti",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+            return;
+
+        var res = await _managementService.DeleteNodeAsync(row.Id);
+        HandleResult(res.IsSuccess, res.Message);
+        if (res.IsSuccess)
+            await RefreshDataAsync();
+    }
+
+    private async Task AddRelationAsync()
+    {
+        using var dlg = new RelationEditorDialog(_cachedNodes);
+        if (dlg.ShowDialog(FindForm()) != DialogResult.OK || dlg.ResultRequest is null)
+            return;
+
+        var res = await _managementService.SaveRelationAsync(dlg.ResultRequest);
+        HandleResult(res.IsSuccess, res.Message);
+        if (res.IsSuccess)
+            await RefreshDataAsync();
+    }
+
+    private async Task DeleteSelectedRelationAsync()
+    {
+        if (_relationsView.GetFocusedRow() is not RelationMgmtRow row)
+            return;
+
+        if (XtraMessageBox.Show("Seçili ilişkiyi silmek istiyor musunuz?", "İlişkiyi Sil",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            return;
+
+        var res = await _managementService.DeleteRelationAsync(row.Id);
+        HandleResult(res.IsSuccess, res.Message);
+        if (res.IsSuccess)
+            await RefreshDataAsync();
+    }
+
+    private async Task AddSourceAsync()
+    {
+        using var dlg = new SourceEditorDialog();
+        if (dlg.ShowDialog(FindForm()) != DialogResult.OK || dlg.ResultRequest is null)
+            return;
+
+        var res = await _managementService.SaveSourceAsync(dlg.ResultRequest);
+        HandleResult(res.IsSuccess, res.Message);
+        if (res.IsSuccess)
+            await RefreshDataAsync();
+    }
+
+    private async Task EditSelectedSourceAsync()
+    {
+        if (_sourcesView.GetFocusedRow() is not SourceMgmtRow row)
+            return;
+
+        var dto = _cachedSources.FirstOrDefault(s => s.Id == row.Id);
+        if (dto is null)
+            return;
+
+        using var dlg = new SourceEditorDialog(dto);
+        if (dlg.ShowDialog(FindForm()) != DialogResult.OK || dlg.ResultRequest is null)
+            return;
+
+        var res = await _managementService.SaveSourceAsync(dlg.ResultRequest);
+        HandleResult(res.IsSuccess, res.Message);
+        if (res.IsSuccess)
+            await RefreshDataAsync();
+    }
+
+    private async Task DeleteSelectedSourceAsync()
+    {
+        if (_sourcesView.GetFocusedRow() is not SourceMgmtRow row)
+            return;
+
+        if (XtraMessageBox.Show($"'{row.Başlık}' kaynağını silmek istiyor musunuz?", "Kaynağı Sil",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            return;
+
+        var res = await _managementService.DeleteSourceAsync(row.Id);
+        HandleResult(res.IsSuccess, res.Message);
+        if (res.IsSuccess)
+            await RefreshDataAsync();
+    }
+
+    private async Task LinkSelectedSourceToEvidenceAsync()
+    {
+        if (_sourcesView.GetFocusedRow() is not SourceMgmtRow srcRow)
+        {
+            XtraMessageBox.Show("Lütfen tablodan bir kaynak seçin.", "Kaynak Seçin", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        if (_lkpEvidenceForLink.EditValue is not Guid evidenceId)
+        {
+            XtraMessageBox.Show("Lütfen bağlanacak bir Kanıt düğümü seçin.", "Kanıt Seçin", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        var res = await _managementService.LinkSourceToEvidenceAsync(evidenceId, srcRow.Id, _txtLinkNote.Text);
+        HandleResult(res.IsSuccess, res.Message);
+        if (res.IsSuccess)
+            _txtLinkNote.Text = string.Empty;
+    }
+
+    private async Task DeleteSelectedPathAsync()
+    {
+        if (_pathsView.GetFocusedRow() is not PathMgmtRow row)
+            return;
+
+        if (XtraMessageBox.Show($"'{row.Başlık}' rotasını silmek istiyor musunuz?", "Rotayı Sil",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            return;
+
+        var res = await _managementService.DeletePathAsync(row.Id);
+        HandleResult(res.IsSuccess, res.Message);
+        if (res.IsSuccess)
+            await RefreshDataAsync();
+    }
+
+    private void HandleResult(bool isSuccess, string message)
+    {
+        _nav.ShowStatus(message, !isSuccess);
+        if (!isSuccess)
+            XtraMessageBox.Show(message, "Doğrulama / İşlem Uyarısı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
+
+    private sealed record NodeRow(Guid Id, string Tür, string Alan, string Başlık, string Zorluk, string BilimselStatü, string Etiketler);
+    private sealed record RelationMgmtRow(Guid Id, string KaynakTür, string KaynakDüğüm, string İlişki, string HedefTür, string HedefDüğüm, string Etiket);
+    private sealed record SourceMgmtRow(Guid Id, string Başlık, string YazarKurum, string Yayın, string Url, string Erişim);
+    private sealed record PathMgmtRow(Guid Id, string Başlık, string Alan, string Strateji, int AdımSayısı, string Durum);
+}
