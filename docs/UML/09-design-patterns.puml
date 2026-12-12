@@ -47,6 +47,9 @@ package "3. Yapısal (Structural) — Facade Pattern" #F0F9FF {
     +AiGuide: IAiGuide
     +AiGenerator: IAiTextGenerator
     +Reports: ReportService
+    +ReportExport: ReportExportService
+    +TimelineAndScale: CosmicTimelineAndScaleService
+    +ContentPackages: ContentPackageService
     +Settings: IUserSettingsStore
     +Events: IExplorationEventPublisher
   }

@@ -5,18 +5,18 @@ skinparam shadowing false
 package "Kozmik Atlas (Katmanlı Modüler Monolit)" {
   package "KozmikAtlas.WinForms (UI)" {
     [MainForm\n(INavigationHost, IExplorationObserver)] as Main
-    [DashboardView / SearchExplorerView\nNodeDetailView / AtlasMapView (DiagramControl)] as ExploreUI
-    [RoutesView / PersonalTraceView\nReportSummaryView (ChartControl)] as JourneyUI
-    [HypothesisCompareView / AiGuideView\nContentManagementView / Dialogs] as AnalysisUI
+    [DashboardView / SearchExplorerView\nNodeDetailView / AtlasMapView (DiagramControl)\nTimelineAndScaleView] as ExploreUI
+    [RoutesView / PersonalTraceView\nReportSummaryView (ChartControl + HTML Export)] as JourneyUI
+    [HypothesisCompareView / AiGuideView\nContentManagementView (JSON Import/Export) / Dialogs] as AnalysisUI
   }
 
   package "KozmikAtlas.Application" {
     [IAtlasFacade / AtlasFacade <<Facade>>] as Facade
-    [ExplorationService] as Explore
-    [KnowledgeManagementService] as Manage
+    [ExplorationService / CosmicTimelineAndScaleService] as Explore
+    [KnowledgeManagementService / ContentPackageService] as Manage
     [ProgressService] as Progress
     [AiGuideService (IAiGuide)] as AIService
-    [ReportService] as Report
+    [ReportService / ReportExportService] as Report
     [ExplorationEventBus <<Observer>>] as EventBus
   }
 

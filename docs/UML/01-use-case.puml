@@ -13,6 +13,7 @@ rectangle "Kozmik Atlas (WinForms + DevExpress)" {
   usecase "Soru / düğüm ayrıntısını incele (NodeDetailView)" as UC2
   usecase "Doğrulanabilir kaynakları görüntüle" as UC3
   usecase "2B bilgi haritasında gezin ve filtrele (AtlasMapView)" as UC4
+  usecase "Kozmik zaman çizelgesi ve ölçek gezgini (TimelineAndScaleView)" as UC17
   usecase "Ara ve etiket/tür/zorluk filtrele (SearchExplorerView)" as UC5
   usecase "Strateji ile keşif rotası üret / aç (RoutesView)" as UC6
   usecase "İlerleme durumunu güncelle (NodeProgress State)" as UC7
@@ -20,9 +21,10 @@ rectangle "Kozmik Atlas (WinForms + DevExpress)" {
   usecase "Hipotez ve kanıtları karşılaştır (HypothesisCompareView)" as UC9
   usecase "AI rehberine bağlamlı soru sor (AiGuideView)" as UC10
   usecase "Gemini API ayarı ve canlı bağlantı testi (AiSettingsDialog)" as UC15
-  usecase "Grafikli keşif özetini görüntüle (ReportSummaryView)" as UC11
+  usecase "Grafikli keşif özetini görüntüle ve HTML dışa aktar (ReportSummaryView)" as UC11
   usecase "Koyu / Açık tema tercihini değiştir" as UC16
   usecase "Düğüm ve ilişkileri CRUD yönet (ContentManagementView)" as UC12
+  usecase "JSON içerik paketi dışa / içe aktar" as UC18
   usecase "Kaynak ve kanıt bağlantılarını yönet" as UC13
   usecase "Keşif rotalarını yönet" as UC14
 }
@@ -39,12 +41,14 @@ Explorer --> UC10
 Explorer --> UC11
 Explorer --> UC15
 Explorer --> UC16
+Explorer --> UC17
 UC2 .> UC3 : <<include>>
 UC10 .> UC3 : <<include>>
 
 Curator --> UC12
 Curator --> UC13
 Curator --> UC14
+Curator --> UC18
 
 AI --> UC10
 AI --> UC15
