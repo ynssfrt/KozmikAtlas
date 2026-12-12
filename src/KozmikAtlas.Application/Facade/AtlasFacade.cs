@@ -20,6 +20,7 @@ public interface IAtlasFacade
     ReportExportService ReportExport { get; }
     CosmicTimelineAndScaleService TimelineAndScale { get; }
     ContentPackageService ContentPackages { get; }
+    IDatabaseBackupService Backup { get; }
     IUserSettingsStore Settings { get; }
     IExplorationEventPublisher Events { get; }
 }
@@ -36,6 +37,7 @@ public sealed class AtlasFacade : IAtlasFacade
         ReportExportService reportExport,
         CosmicTimelineAndScaleService timelineAndScale,
         ContentPackageService contentPackages,
+        IDatabaseBackupService backup,
         IUserSettingsStore settings,
         IExplorationEventPublisher events)
     {
@@ -48,6 +50,7 @@ public sealed class AtlasFacade : IAtlasFacade
         ReportExport = reportExport;
         TimelineAndScale = timelineAndScale;
         ContentPackages = contentPackages;
+        Backup = backup;
         Settings = settings;
         Events = events;
     }
@@ -61,6 +64,7 @@ public sealed class AtlasFacade : IAtlasFacade
     public ReportExportService ReportExport { get; }
     public CosmicTimelineAndScaleService TimelineAndScale { get; }
     public ContentPackageService ContentPackages { get; }
+    public IDatabaseBackupService Backup { get; }
     public IUserSettingsStore Settings { get; }
     public IExplorationEventPublisher Events { get; }
 }

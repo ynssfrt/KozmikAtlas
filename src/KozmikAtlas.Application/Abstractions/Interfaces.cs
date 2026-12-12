@@ -41,6 +41,7 @@ public interface IKnowledgeRepository
 public interface IPersonalExplorationRepository
 {
     Task<ExplorerProfile> GetOrCreateDefaultProfileAsync(CancellationToken ct = default);
+    Task UpdateProfileNameAsync(Guid profileId, string newDisplayName, CancellationToken ct = default);
     Task<IReadOnlyList<NodeProgress>> GetAllProgressAsync(Guid profileId, CancellationToken ct = default);
     Task<NodeProgress?> GetProgressAsync(Guid profileId, Guid nodeId, CancellationToken ct = default);
     Task SaveProgressAsync(NodeProgress progress, CancellationToken ct = default);
@@ -85,6 +86,12 @@ public interface IUserSettingsStore
     string GetSettingsFilePath();
     string GetDatabaseFilePath();
     string GetLogsDirectoryPath();
+}
+
+public interface IDatabaseBackupService
+{
+    Task<OperationResult> BackupToFileAsync(string destinationFilePath, CancellationToken ct = default);
+    Task<OperationResult> RestoreFromFileAsync(string sourceFilePath, CancellationToken ct = default);
 }
 
 public interface IAppLogger

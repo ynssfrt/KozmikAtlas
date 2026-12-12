@@ -26,6 +26,32 @@ public sealed class ProgressService
         _logger = logger;
     }
 
+    public async Task<string> GetProfileNameAsync(CancellationToken ct = default)
+    {
+        var profile = await _personalRepo.GetOrCreateDefaultProfileAsync(ct);
+        return profile.DisplayName;
+    }
+
+    public async Task<OperationResult<string>> UpdateProfileNameAsync(string newDisplayName, CancellationToken ct = default)
+    {
+        try
+        {
+            var profile = await _personalRepo.GetOrCreateDefaultProfileAsync(ct);
+            profile.Rename(newDisplayName);
+            await _personalRepo.UpdateProfileNameAsync(profile.Id, profile.DisplayName, ct);
+            return OperationResult<string>.Ok(profile.DisplayName, $"Gezgin profil adı '{profile.DisplayName}' olarak güncellendi.");
+        }
+        catch (DomainValidationException ex)
+        {
+            return OperationResult<string>.Fail(ex.Message);
+        }
+        catch (Exception ex)
+        {
+            _logger.Error("Profil adı güncellenirken hata oluştu.", ex);
+            return OperationResult<string>.Fail("Profil adı güncellenemedi.");
+        }
+    }
+
     public async Task<OperationResult<ProgressStatus>> SetNodeProgressAsync(
         Guid nodeId,
         ProgressStatus targetStatus,

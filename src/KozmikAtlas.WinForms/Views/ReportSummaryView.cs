@@ -127,10 +127,25 @@ public sealed class ReportSummaryView : XtraUserControl
         var lblHeader = new LabelControl { Text = "Kişisel Keşif Özeti ve İlerleme Raporu", Location = new Point(2, 6) };
         lblHeader.Appearance.Font = AtlasTheme.SectionFont;
 
+        var btnExportMd = new SimpleButton
+        {
+            Text = "⬇ Markdown (.md)",
+            Size = new Size(145, 28),
+            Dock = DockStyle.Right
+        };
+        btnExportMd.Appearance.BackColor = Color.FromArgb(30, 58, 95);
+        btnExportMd.Appearance.ForeColor = Color.White;
+        btnExportMd.Appearance.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
+        btnExportMd.Appearance.Options.UseBackColor = true;
+        btnExportMd.Appearance.Options.UseForeColor = true;
+        btnExportMd.Click += async (_, _) => await ExportReportAsync("markdown");
+
+        var btnSpacer = new Panel { Width = 8, Dock = DockStyle.Right };
+
         var btnExportHtml = new SimpleButton
         {
-            Text = "⬇ HTML Raporu Dışa Aktar (PDF Yazdırılabilir)",
-            Size = new Size(275, 28),
+            Text = "⬇ HTML Raporu (PDF Yazdırılabilir)",
+            Size = new Size(235, 28),
             Dock = DockStyle.Right
         };
         btnExportHtml.Appearance.BackColor = Color.FromArgb(13, 122, 122);
@@ -138,9 +153,9 @@ public sealed class ReportSummaryView : XtraUserControl
         btnExportHtml.Appearance.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
         btnExportHtml.Appearance.Options.UseBackColor = true;
         btnExportHtml.Appearance.Options.UseForeColor = true;
-        btnExportHtml.Click += async (_, _) => await ExportHtmlReportAsync();
+        btnExportHtml.Click += async (_, _) => await ExportReportAsync("html");
 
-        actionBar.Controls.AddRange(new Control[] { btnExportHtml, lblHeader });
+        actionBar.Controls.AddRange(new Control[] { btnExportHtml, btnSpacer, btnExportMd, lblHeader });
 
         root.Controls.Add(_kpiPanel, 0, 0);
         root.Controls.Add(midSplit, 0, 1);
@@ -150,24 +165,27 @@ public sealed class ReportSummaryView : XtraUserControl
         Controls.Add(actionBar);
     }
 
-    private async Task ExportHtmlReportAsync()
+    private async Task ExportReportAsync(string formatKey)
     {
+        var isMarkdown = string.Equals(formatKey, "markdown", StringComparison.OrdinalIgnoreCase);
         using var sfd = new SaveFileDialog
         {
-            Title = "Keşif Raporunu HTML Olarak Kaydet",
-            Filter = "HTML Raporu (*.html)|*.html",
-            FileName = $"KozmikAtlas_KesifRaporu_{DateTime.Now:yyyyMMdd_HHmm}.html"
+            Title = isMarkdown ? "Keşif Raporunu Markdown (.md) Olarak Kaydet" : "Keşif Raporunu HTML Olarak Kaydet",
+            Filter = isMarkdown ? "Markdown Raporu (*.md)|*.md" : "HTML Raporu (*.html)|*.html",
+            FileName = $"KozmikAtlas_KesifRaporu_{DateTime.Now:yyyyMMdd_HHmm}{(isMarkdown ? ".md" : ".html")}"
         };
 
         if (sfd.ShowDialog(FindForm()) != DialogResult.OK)
             return;
 
-        var html = await _reportExportService.GenerateHtmlReportAsync();
-        await File.WriteAllTextAsync(sfd.FileName, html);
-        _nav.ShowStatus($"HTML keşif raporu dışa aktarıldı: {sfd.FileName}");
+        var content = await _reportExportService.ExportAsync(formatKey);
+        await File.WriteAllTextAsync(sfd.FileName, content);
+        _nav.ShowStatus($"Keşif raporu dışa aktarıldı ({formatKey.ToUpperInvariant()}): {sfd.FileName}");
 
         if (XtraMessageBox.Show(
-                "Keşif raporu HTML olarak kaydedildi. Tarayıcıda şimdi açmak ister misiniz? (Tarayıcıda Ctrl+P ile PDF alabilirsiniz.)",
+                isMarkdown
+                    ? "Keşif raporu Markdown (.md) olarak kaydedildi. Dosyayı şimdi açmak ister misiniz?"
+                    : "Keşif raporu HTML olarak kaydedildi. Tarayıcıda şimdi açmak ister misiniz? (Ctrl+P ile PDF alabilirsiniz.)",
                 "Rapor Dışa Aktarıldı",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Information) == DialogResult.Yes)

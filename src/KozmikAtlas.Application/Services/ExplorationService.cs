@@ -28,6 +28,62 @@ public sealed class ExplorationService
 
     public IReadOnlyList<IExplorationStrategy> GetAvailableStrategies() => _strategies;
 
+    public async Task<NodeSummaryDto?> GetContinueExploringAsync(CancellationToken ct = default)
+    {
+        var nodes = await _knowledgeRepo.GetAllNodesAsync(ct);
+        if (nodes.Count == 0)
+            return null;
+
+        var profile = await _personalRepo.GetOrCreateDefaultProfileAsync(ct);
+        var progressList = await _personalRepo.GetAllProgressAsync(profile.Id, ct);
+        var progressMap = progressList.ToDictionary(p => p.NodeId, p => p.Status);
+        var bookmarkSet = (await _personalRepo.GetBookmarksAsync(profile.Id, ct)).Select(b => b.NodeId).ToHashSet();
+        var nodeMap = nodes.ToDictionary(n => n.Id);
+
+        // 1. Prefer most recently viewed InProgress node
+        var recentInProgress = progressList
+            .Where(p => p.Status == ProgressStatus.InProgress && nodeMap.ContainsKey(p.NodeId))
+            .OrderByDescending(p => p.LastViewedAt ?? DateTime.MinValue)
+            .FirstOrDefault();
+
+        if (recentInProgress is not null)
+            return MapSummary(nodeMap[recentInProgress.NodeId], progressMap, bookmarkSet);
+
+        // 2. Otherwise first uncompleted starting QuestionNode
+        var nextQuestion = nodes
+            .OfType<QuestionNode>()
+            .FirstOrDefault(q => progressMap.GetValueOrDefault(q.Id, ProgressStatus.NotStarted) != ProgressStatus.Completed);
+
+        var chosen = (KnowledgeNode?)nextQuestion ?? nodes[0];
+        return MapSummary(chosen, progressMap, bookmarkSet);
+    }
+
+    public async Task<NodeSummaryDto?> GetCuriositySparkAsync(Guid? excludeNodeId = null, CancellationToken ct = default)
+    {
+        var nodes = await _knowledgeRepo.GetAllNodesAsync(ct);
+        if (nodes.Count == 0)
+            return null;
+
+        var profile = await _personalRepo.GetOrCreateDefaultProfileAsync(ct);
+        var progressMap = (await _personalRepo.GetAllProgressAsync(profile.Id, ct))
+            .ToDictionary(p => p.NodeId, p => p.Status);
+        var bookmarkSet = (await _personalRepo.GetBookmarksAsync(profile.Id, ct)).Select(b => b.NodeId).ToHashSet();
+
+        var pool = nodes
+            .Where(n => (n is QuestionNode or HypothesisNode) &&
+                        (!excludeNodeId.HasValue || n.Id != excludeNodeId.Value) &&
+                        progressMap.GetValueOrDefault(n.Id, ProgressStatus.NotStarted) != ProgressStatus.Completed)
+            .ToList();
+
+        if (pool.Count == 0)
+            pool = nodes.Where(n => !excludeNodeId.HasValue || n.Id != excludeNodeId.Value).ToList();
+        if (pool.Count == 0)
+            pool = nodes.ToList();
+
+        var chosen = pool[Random.Shared.Next(pool.Count)];
+        return MapSummary(chosen, progressMap, bookmarkSet);
+    }
+
     public async Task<IReadOnlyList<DomainOverviewDto>> GetDomainOverviewsAsync(CancellationToken ct = default)
     {
         var nodes = await _knowledgeRepo.GetAllNodesAsync(ct);

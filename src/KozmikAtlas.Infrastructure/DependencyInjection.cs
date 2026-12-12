@@ -1,5 +1,6 @@
 using KozmikAtlas.Application.Abstractions;
 using KozmikAtlas.Application.Events;
+using KozmikAtlas.Application.Exporters;
 using KozmikAtlas.Application.Facade;
 using KozmikAtlas.Application.Services;
 using KozmikAtlas.Domain.Factories;
@@ -31,6 +32,7 @@ public static class DependencyInjection
             options.UseSqlite($"Data Source={paths.DatabasePath}"));
 
         services.AddSingleton<AtlasDatabaseInitializer>();
+        services.AddSingleton<IDatabaseBackupService, SqliteDatabaseBackupService>();
         services.AddSingleton<IKnowledgeRepository, EfKnowledgeRepository>();
         services.AddSingleton<IPersonalExplorationRepository, EfPersonalExplorationRepository>();
 
@@ -55,6 +57,10 @@ public static class DependencyInjection
             IAiTextGenerator logged = new LoggingAiTextGeneratorDecorator(adapter, sp.GetRequiredService<IAppLogger>());
             return new CachingAiTextGeneratorDecorator(logged, TimeSpan.FromMinutes(10));
         });
+
+        // GoF Template Method Pattern (Report Exporters)
+        services.AddSingleton<AbstractAtlasReportExporter, HtmlDiscoveryReportExporter>();
+        services.AddSingleton<AbstractAtlasReportExporter, MarkdownDiscoveryReportExporter>();
 
         // Application Services & GoF Facade Pattern
         services.AddSingleton<ExplorationService>();

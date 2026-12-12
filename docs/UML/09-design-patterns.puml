@@ -50,6 +50,7 @@ package "3. Yapısal (Structural) — Facade Pattern" #F0F9FF {
     +ReportExport: ReportExportService
     +TimelineAndScale: CosmicTimelineAndScaleService
     +ContentPackages: ContentPackageService
+    +Backup: IDatabaseBackupService
     +Settings: IUserSettingsStore
     +Events: IExplorationEventPublisher
   }
@@ -105,5 +106,23 @@ package "6. Davranışsal (Behavioral) — Observer Pattern" #F5F3FF {
   IExplorationObserver <|.. AuditLoggingObserver
   IExplorationObserver <|.. MainForm
   ExplorationEventBus o--> "*" IExplorationObserver : notifies
+}
+
+package "7. Davranışsal (Behavioral) — Template Method Pattern" #ECFCCB {
+  abstract class AbstractAtlasReportExporter {
+    +Export(report: DiscoveryReportDto): string
+    #{abstract} WriteHeader(sb, report)
+    #{abstract} WriteKpiSummary(sb, report)
+    #{abstract} WriteDomainBreakdown(sb, report)
+    #{abstract} WriteCompletedNodes(sb, report)
+    #{abstract} WriteSavedPaths(sb, report)
+    #{abstract} WriteFooter(sb, report)
+  }
+  class HtmlDiscoveryReportExporter
+  class MarkdownDiscoveryReportExporter
+  class ReportExportService
+  AbstractAtlasReportExporter <|-- HtmlDiscoveryReportExporter
+  AbstractAtlasReportExporter <|-- MarkdownDiscoveryReportExporter
+  ReportExportService o--> "*" AbstractAtlasReportExporter
 }
 @enduml

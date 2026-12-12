@@ -16,12 +16,21 @@ public sealed class DashboardView : XtraUserControl
 
     private readonly TableLayoutPanel _root = new();
     private readonly PanelControl _hero = new();
+    private readonly TableLayoutPanel _personalRow = new();
+    private readonly PanelControl _continueCard = new();
+    private readonly PanelControl _sparkCard = new();
+    private readonly LabelControl _lblContinueTitle = new();
+    private readonly LabelControl _lblContinueMeta = new();
+    private readonly LabelControl _lblSparkTitle = new();
+    private readonly LabelControl _lblSparkMeta = new();
     private readonly TableLayoutPanel _domainCardsPanel = new();
     private readonly LabelControl _lblSelectedDomain = new();
     private readonly GridControl _questionsGrid = new();
     private readonly GridView _questionsView = new();
 
     private DomainKind? _activeDomain;
+    private Guid? _continueNodeId;
+    private Guid? _sparkNodeId;
     private IReadOnlyList<DomainOverviewDto> _lastOverviews = Array.Empty<DomainOverviewDto>();
 
     public DashboardView(ExplorationService explorationService, INavigationHost nav)
@@ -40,9 +49,10 @@ public sealed class DashboardView : XtraUserControl
 
         _root.Dock = DockStyle.Fill;
         _root.ColumnCount = 1;
-        _root.RowCount = 4;
+        _root.RowCount = 5;
         _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 168));
+        _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 84));
+        _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 162));
         _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
@@ -86,6 +96,97 @@ public sealed class DashboardView : XtraUserControl
 
         heroBtns.Controls.AddRange(new Control[] { btnQuickAi, btnQuickCompare, btnQuickMap });
         _hero.Controls.AddRange(new Control[] { heroBtns, lblHeroTitle, lblHeroSub });
+
+        // Personalized Row: Continue Exploring + Curiosity Spark
+        _personalRow.Dock = DockStyle.Fill;
+        _personalRow.ColumnCount = 2;
+        _personalRow.RowCount = 1;
+        _personalRow.Padding = new Padding(0, 8, 0, 0);
+        _personalRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        _personalRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+
+        // Left: Continue Exploring Card
+        _continueCard.Dock = DockStyle.Fill;
+        _continueCard.Margin = new Padding(0, 0, 6, 0);
+        _continueCard.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.Simple;
+        var contStripe = new Panel { Dock = DockStyle.Left, Width = 5, BackColor = Color.FromArgb(4, 120, 87) };
+        var lblContHead = new LabelControl { Text = "▶ KALDIĞIN YERDEN DEVAM ET", Location = new Point(16, 8) };
+        lblContHead.Appearance.Font = new Font("Segoe UI", 8.25f, FontStyle.Bold);
+        lblContHead.Appearance.ForeColor = AtlasTheme.EvidenceColor;
+
+        _lblContinueTitle.Location = new Point(16, 26);
+        _lblContinueTitle.Appearance.Font = new Font("Segoe UI", 10.5f, FontStyle.Bold);
+        _lblContinueTitle.Text = "Keşfe başlamak için bir soru hazır";
+
+        _lblContinueMeta.Location = new Point(16, 48);
+        _lblContinueMeta.Appearance.Font = AtlasTheme.CaptionFont;
+
+        var btnContinue = new SimpleButton
+        {
+            Text = "Devam Et →",
+            Size = new Size(105, 30),
+            Anchor = AnchorStyles.Top | AnchorStyles.Right,
+            Location = new Point(_continueCard.Width - 118, 22)
+        };
+        btnContinue.Appearance.BackColor = Color.FromArgb(4, 120, 87);
+        btnContinue.Appearance.ForeColor = Color.White;
+        btnContinue.Appearance.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
+        btnContinue.Appearance.Options.UseBackColor = true;
+        btnContinue.Appearance.Options.UseForeColor = true;
+        btnContinue.Click += async (_, _) =>
+        {
+            if (_continueNodeId.HasValue)
+                await _nav.OpenNodeDetailAsync(_continueNodeId.Value);
+        };
+        _continueCard.Controls.AddRange(new Control[] { btnContinue, _lblContinueMeta, _lblContinueTitle, lblContHead, contStripe });
+
+        // Right: Curiosity Spark Card
+        _sparkCard.Dock = DockStyle.Fill;
+        _sparkCard.Margin = new Padding(6, 0, 0, 0);
+        _sparkCard.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.Simple;
+        var sparkStripe = new Panel { Dock = DockStyle.Left, Width = 5, BackColor = Color.FromArgb(180, 83, 9) };
+        var lblSparkHead = new LabelControl { Text = "✦ MERAK KIVILCIMI (ÖNERİLEN BÜYÜK SORU / HİPOTEZ)", Location = new Point(16, 8) };
+        lblSparkHead.Appearance.Font = new Font("Segoe UI", 8.25f, FontStyle.Bold);
+        lblSparkHead.Appearance.ForeColor = AtlasTheme.HypothesisColor;
+
+        _lblSparkTitle.Location = new Point(16, 26);
+        _lblSparkTitle.Appearance.Font = new Font("Segoe UI", 10.5f, FontStyle.Bold);
+        _lblSparkTitle.Text = "-";
+
+        _lblSparkMeta.Location = new Point(16, 48);
+        _lblSparkMeta.Appearance.Font = AtlasTheme.CaptionFont;
+
+        var btnNewSpark = new SimpleButton
+        {
+            Text = "↻",
+            ToolTip = "Başka bir merak kıvılcımı öner",
+            Size = new Size(34, 30),
+            Anchor = AnchorStyles.Top | AnchorStyles.Right,
+            Location = new Point(_sparkCard.Width - 148, 22)
+        };
+        btnNewSpark.Click += async (_, _) => await RefreshSparkAsync();
+
+        var btnOpenSpark = new SimpleButton
+        {
+            Text = "Keşfet →",
+            Size = new Size(96, 30),
+            Anchor = AnchorStyles.Top | AnchorStyles.Right,
+            Location = new Point(_sparkCard.Width - 108, 22)
+        };
+        btnOpenSpark.Appearance.BackColor = Color.FromArgb(180, 83, 9);
+        btnOpenSpark.Appearance.ForeColor = Color.White;
+        btnOpenSpark.Appearance.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
+        btnOpenSpark.Appearance.Options.UseBackColor = true;
+        btnOpenSpark.Appearance.Options.UseForeColor = true;
+        btnOpenSpark.Click += async (_, _) =>
+        {
+            if (_sparkNodeId.HasValue)
+                await _nav.OpenNodeDetailAsync(_sparkNodeId.Value);
+        };
+        _sparkCard.Controls.AddRange(new Control[] { btnOpenSpark, btnNewSpark, _lblSparkMeta, _lblSparkTitle, lblSparkHead, sparkStripe });
+
+        _personalRow.Controls.Add(_continueCard, 0, 0);
+        _personalRow.Controls.Add(_sparkCard, 1, 0);
 
         // 4 Domain Cards Row
         _domainCardsPanel.Dock = DockStyle.Fill;
@@ -151,9 +252,10 @@ public sealed class DashboardView : XtraUserControl
         _questionsView.DoubleClick += async (_, _) => await OpenFocusedQuestionAsync();
 
         _root.Controls.Add(_hero, 0, 0);
-        _root.Controls.Add(_domainCardsPanel, 0, 1);
-        _root.Controls.Add(headerBar, 0, 2);
-        _root.Controls.Add(_questionsGrid, 0, 3);
+        _root.Controls.Add(_personalRow, 0, 1);
+        _root.Controls.Add(_domainCardsPanel, 0, 2);
+        _root.Controls.Add(headerBar, 0, 3);
+        _root.Controls.Add(_questionsGrid, 0, 4);
 
         Controls.Add(_root);
     }
@@ -179,8 +281,21 @@ public sealed class DashboardView : XtraUserControl
     {
         BackColor = AtlasTheme.SurfaceBg;
         _root.BackColor = AtlasTheme.SurfaceBg;
+        _personalRow.BackColor = AtlasTheme.SurfaceBg;
         _hero.Appearance.BackColor = AtlasTheme.NavyPrimary;
         _hero.Appearance.Options.UseBackColor = true;
+        _continueCard.Appearance.BackColor = AtlasTheme.CardBg;
+        _continueCard.Appearance.BorderColor = AtlasTheme.BorderMuted;
+        _continueCard.Appearance.Options.UseBackColor = true;
+        _continueCard.Appearance.Options.UseBorderColor = true;
+        _sparkCard.Appearance.BackColor = AtlasTheme.CardBg;
+        _sparkCard.Appearance.BorderColor = AtlasTheme.BorderMuted;
+        _sparkCard.Appearance.Options.UseBackColor = true;
+        _sparkCard.Appearance.Options.UseBorderColor = true;
+        _lblContinueTitle.Appearance.ForeColor = AtlasTheme.TextPrimary;
+        _lblContinueMeta.Appearance.ForeColor = AtlasTheme.TextMuted;
+        _lblSparkTitle.Appearance.ForeColor = AtlasTheme.TextPrimary;
+        _lblSparkMeta.Appearance.ForeColor = AtlasTheme.TextMuted;
         _lblSelectedDomain.Appearance.ForeColor = AtlasTheme.TextPrimary;
 
         if (_lastOverviews.Count > 0)
@@ -191,8 +306,37 @@ public sealed class DashboardView : XtraUserControl
     {
         _lastOverviews = await _explorationService.GetDomainOverviewsAsync();
         BuildDomainCards(_lastOverviews);
+        await RefreshPersonalizedCardsAsync();
         await LoadStartingQuestionsAsync();
     }
+
+    private async Task RefreshPersonalizedCardsAsync()
+    {
+        var cont = await _explorationService.GetContinueExploringAsync();
+        if (cont is not null)
+        {
+            _continueNodeId = cont.Id;
+            _lblContinueTitle.Text = Truncate(cont.Title, 52);
+            _lblContinueMeta.Text = $"{cont.DomainName} • {cont.NodeTypeName} • Durum: {cont.ProgressStatus.ToDisplayName()}";
+        }
+
+        if (!_sparkNodeId.HasValue)
+            await RefreshSparkAsync();
+    }
+
+    private async Task RefreshSparkAsync()
+    {
+        var spark = await _explorationService.GetCuriositySparkAsync(_sparkNodeId);
+        if (spark is not null)
+        {
+            _sparkNodeId = spark.Id;
+            _lblSparkTitle.Text = Truncate(spark.Title, 50);
+            _lblSparkMeta.Text = $"{spark.DomainName} • {spark.NodeTypeName} • Zorluk: {spark.DifficultyName}";
+        }
+    }
+
+    private static string Truncate(string value, int maxLen) =>
+        value.Length <= maxLen ? value : value[..(maxLen - 1)] + "…";
 
     private void BuildDomainCards(IReadOnlyList<DomainOverviewDto> overviews)
     {

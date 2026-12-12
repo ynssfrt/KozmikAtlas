@@ -25,4 +25,4 @@
 | NFR-07 | `scripts/publish-release.ps1` (`win-x64` self-contained) & `docs/08-kurulum-ve-kullanim-kilavuzu.md` | `scripts/verify-clean-env.ps1` (izole `LOCALAPPDATA` ile ilk açılış DB + log doğrulaması) |
 | NFR-08 | `AiGuideView` (`CancellationTokenSource` iptal, yeniden deneme, bekleme durumu) & `CachingAiTextGeneratorDecorator` | `DesignPatternsTests.DecoratorPattern_Caches_Successful_Responses_And_Logs_Telemetry` |
 | NFR-09 | `LocalDataPaths` (`%LocalAppData%\KozmikAtlas\atlas.db`, `Settings`, `Logs`) | `scripts/verify-clean-env.ps1` (izole kullanıcı dizini doğrulaması) |
-| YTM-DP | GoF Tasarım Kalıpları: Factory, Strategy, State, Adapter, Decorator, Facade, Observer (`docs/07-tasarim-kaliplari-ve-adr.md`, `docs/UML/09-design-patterns.puml`) | `DesignPatternsTests` (5 kapsamlı birim/entegrasyon testi) |
+| YTM-DP | 8 GoF Tasarım Kalıbı: Factory, Strategy, State, Adapter, Decorator, Facade, Observer, Template Method (`docs/07-tasarim-kaliplari-ve-adr.md`, `docs/UML/09-design-patterns.puml`) | `DesignPatternsTests` & `TemplateMethodAndBackupTests` |

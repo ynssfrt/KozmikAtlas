@@ -28,6 +28,17 @@ public sealed class EfPersonalExplorationRepository : IPersonalExplorationReposi
         return profile;
     }
 
+    public async Task UpdateProfileNameAsync(Guid profileId, string newDisplayName, CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        var existing = await db.ExplorerProfiles.FirstOrDefaultAsync(p => p.Id == profileId, ct);
+        if (existing is null)
+            return;
+
+        existing.Rename(newDisplayName);
+        await db.SaveChangesAsync(ct);
+    }
+
     public async Task<IReadOnlyList<NodeProgress>> GetAllProgressAsync(Guid profileId, CancellationToken ct = default)
     {
         await using var db = await _factory.CreateDbContextAsync(ct);

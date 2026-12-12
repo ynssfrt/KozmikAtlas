@@ -77,6 +77,7 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
         Size = new Size(1400, 860);
         MinimumSize = new Size(1120, 680);
         StartPosition = FormStartPosition.CenterScreen;
+        KeyPreview = true;
 
         // Top Bar
         _topBar.Dock = DockStyle.Top;
@@ -179,6 +180,7 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
 
         var grpManage = CreateNavGroup("İÇERİK YÖNETİMİ");
         AddNavItem(grpManage, "Düğüm / Kaynak CRUD", async () => await OpenContentManagementAsync());
+        AddNavItem(grpManage, "Profil ve SQLite Yedekleme", async () => await OpenBackupAndProfileDialogAsync());
 
         _sidebar.Elements.AddRange(new[] { grpExplore, grpJourney, grpAnalysis, grpManage });
         _sidebar.ExpandAll();
@@ -320,5 +322,54 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
     {
         _lblStatus.Text = message;
         _lblStatus.Appearance.ForeColor = isError ? AtlasTheme.ChallengeColor : AtlasTheme.TextPrimary;
+    }
+
+    private async Task OpenBackupAndProfileDialogAsync()
+    {
+        using var dlg = new BackupAndProfileDialog(_atlas);
+        dlg.ShowDialog(this);
+        if (dlg.DatabaseRestored)
+        {
+            ShowStatus("Veritabanı yedekten geri yüklendi; ekranlar yenileniyor...");
+            await OpenDashboardAsync();
+        }
+    }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        switch (keyData)
+        {
+            case Keys.Control | Keys.K:
+                _txtQuickSearch.Focus();
+                _txtQuickSearch.SelectAll();
+                return true;
+            case Keys.Control | Keys.D:
+                _ = OpenDashboardAsync();
+                return true;
+            case Keys.Control | Keys.M:
+                _ = OpenMapAsync(DomainKind.Evren);
+                return true;
+            case Keys.Control | Keys.T:
+                _ = ToggleThemeAsync();
+                return true;
+            case Keys.Control | Keys.B:
+                _ = OpenBackupAndProfileDialogAsync();
+                return true;
+            case Keys.F1:
+                XtraMessageBox.Show(
+                    "Kozmik Atlas Klavye Kısayolları:\n\n" +
+                    "• Ctrl + K : Hızlı arama kutusuna odaklan\n" +
+                    "• Ctrl + D : Keşif Ana Ekranı (Dashboard)\n" +
+                    "• Ctrl + M : 2B Bilgi Haritası\n" +
+                    "• Ctrl + T : Koyu / Açık Kozmik Tema\n" +
+                    "• Ctrl + B : Gezgin Profili ve SQLite Yedekleme\n" +
+                    "• F1       : Bu kısayol yardımı",
+                    "Klavye Kısayolları",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+                return true;
+        }
+
+        return base.ProcessCmdKey(ref msg, keyData);
     }
 }
