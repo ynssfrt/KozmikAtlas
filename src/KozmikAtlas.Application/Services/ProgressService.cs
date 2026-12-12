@@ -1,5 +1,6 @@
 using KozmikAtlas.Application.Abstractions;
 using KozmikAtlas.Application.DTOs;
+using KozmikAtlas.Application.Events;
 using KozmikAtlas.Domain.Entities;
 using KozmikAtlas.Domain.Enums;
 using KozmikAtlas.Domain.Exceptions;
@@ -10,15 +11,18 @@ public sealed class ProgressService
 {
     private readonly IPersonalExplorationRepository _personalRepo;
     private readonly IKnowledgeRepository _knowledgeRepo;
+    private readonly IExplorationEventPublisher _eventPublisher;
     private readonly IAppLogger _logger;
 
     public ProgressService(
         IPersonalExplorationRepository personalRepo,
         IKnowledgeRepository knowledgeRepo,
+        IExplorationEventPublisher eventPublisher,
         IAppLogger logger)
     {
         _personalRepo = personalRepo;
         _knowledgeRepo = knowledgeRepo;
+        _eventPublisher = eventPublisher;
         _logger = logger;
     }
 
@@ -49,6 +53,7 @@ public sealed class ProgressService
             }
 
             await _personalRepo.SaveProgressAsync(progress, ct);
+            _eventPublisher.Publish(new NodeProgressChangedEvent(nodeId, progress.Status, DateTime.UtcNow));
             return OperationResult<ProgressStatus>.Ok(
                 progress.Status,
                 $"İlerleme durumu '{progress.Status.ToDisplayName()}' olarak kaydedildi.");
@@ -69,11 +74,13 @@ public sealed class ProgressService
             if (exists)
             {
                 await _personalRepo.RemoveBookmarkAsync(profile.Id, nodeId, ct);
+                _eventPublisher.Publish(new BookmarkToggledEvent(nodeId, false, DateTime.UtcNow));
                 return OperationResult<bool>.Ok(false, "Yer imi kaldırıldı.");
             }
 
             var bookmark = new Bookmark(Guid.NewGuid(), profile.Id, nodeId, DateTime.UtcNow);
             await _personalRepo.AddBookmarkAsync(bookmark, ct);
+            _eventPublisher.Publish(new BookmarkToggledEvent(nodeId, true, DateTime.UtcNow));
             return OperationResult<bool>.Ok(true, "Düğüm yer imlerine eklendi.");
         }
         catch (Exception ex)

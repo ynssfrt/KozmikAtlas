@@ -1,6 +1,7 @@
 using System.Text;
 using KozmikAtlas.Application.Abstractions;
 using KozmikAtlas.Application.DTOs;
+using KozmikAtlas.Application.Events;
 using KozmikAtlas.Domain.Entities;
 using KozmikAtlas.Domain.Enums;
 
@@ -14,15 +15,18 @@ public sealed class AiGuideService : IAiGuide
     private readonly IKnowledgeRepository _knowledgeRepo;
     private readonly IAiTextGenerator _generator;
     private readonly IAppLogger _logger;
+    private readonly IExplorationEventPublisher? _eventPublisher;
 
     public AiGuideService(
         IKnowledgeRepository knowledgeRepo,
         IAiTextGenerator generator,
-        IAppLogger logger)
+        IAppLogger logger,
+        IExplorationEventPublisher? eventPublisher = null)
     {
         _knowledgeRepo = knowledgeRepo;
         _generator = generator;
         _logger = logger;
+        _eventPublisher = eventPublisher;
     }
 
     public async Task<AiAnswer> ExplainAsync(
@@ -93,6 +97,7 @@ public sealed class AiGuideService : IAiGuide
             var result = await _generator.GenerateAsync(promptContext, cancellationToken);
             if (!result.IsSuccess || string.IsNullOrWhiteSpace(result.GeneratedText))
             {
+                _eventPublisher?.Publish(new AiGuidanceGeneratedEvent(nodeId, result.ModelUsed, false, DateTime.UtcNow));
                 return new AiAnswer(
                     false,
                     string.Empty,
@@ -104,6 +109,7 @@ public sealed class AiGuideService : IAiGuide
                     result.UserFriendlyError ?? "AI servisi şu anda yanıt veremiyor. Temel keşif akışlarını kullanmaya devam edebilirsiniz.");
             }
 
+            _eventPublisher?.Publish(new AiGuidanceGeneratedEvent(nodeId, result.ModelUsed, true, DateTime.UtcNow));
             return new AiAnswer(
                 true,
                 result.GeneratedText.Trim(),

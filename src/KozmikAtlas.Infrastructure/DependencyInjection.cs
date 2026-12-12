@@ -1,8 +1,12 @@
 using KozmikAtlas.Application.Abstractions;
+using KozmikAtlas.Application.Events;
+using KozmikAtlas.Application.Facade;
 using KozmikAtlas.Application.Services;
+using KozmikAtlas.Domain.Factories;
 using KozmikAtlas.Domain.Strategies;
 using KozmikAtlas.Infrastructure.AI;
 using KozmikAtlas.Infrastructure.Configuration;
+using KozmikAtlas.Infrastructure.Observers;
 using KozmikAtlas.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,6 +26,7 @@ public static class DependencyInjection
         services.AddSingleton<IUserSettingsStore, JsonUserSettingsStore>();
         services.AddSingleton<IAppLogger, FileAppLogger>();
 
+        // EF Core SQLite & Repository Pattern
         services.AddDbContextFactory<AtlasDbContext>(options =>
             options.UseSqlite($"Data Source={paths.DatabasePath}"));
 
@@ -29,21 +34,36 @@ public static class DependencyInjection
         services.AddSingleton<IKnowledgeRepository, EfKnowledgeRepository>();
         services.AddSingleton<IPersonalExplorationRepository, EfPersonalExplorationRepository>();
 
-        // Polymorphic exploration strategies
+        // GoF Factory Pattern
+        services.AddSingleton<IKnowledgeNodeFactory, KnowledgeNodeFactory>();
+
+        // GoF Strategy Pattern
         services.AddSingleton<IExplorationStrategy, CuriosityFirstStrategy>();
         services.AddSingleton<IExplorationStrategy, BalancedLearningStrategy>();
 
-        // Gemini AI HTTP client adapter
-        services.AddSingleton(new HttpClient());
-        services.AddSingleton<IAiTextGenerator, GeminiAiTextGenerator>();
+        // GoF Observer Pattern
+        services.AddSingleton<IExplorationObserver, AuditLoggingObserver>();
+        services.AddSingleton<IExplorationEventPublisher, ExplorationEventBus>();
 
-        // Application services
+        // GoF Adapter + Decorator Chain:
+        // CachingAiTextGeneratorDecorator -> LoggingAiTextGeneratorDecorator -> GeminiAiTextGenerator (Adapter)
+        services.AddSingleton(new HttpClient());
+        services.AddSingleton<GeminiAiTextGenerator>();
+        services.AddSingleton<IAiTextGenerator>(sp =>
+        {
+            IAiTextGenerator adapter = sp.GetRequiredService<GeminiAiTextGenerator>();
+            IAiTextGenerator logged = new LoggingAiTextGeneratorDecorator(adapter, sp.GetRequiredService<IAppLogger>());
+            return new CachingAiTextGeneratorDecorator(logged, TimeSpan.FromMinutes(10));
+        });
+
+        // Application Services & GoF Facade Pattern
         services.AddSingleton<ExplorationService>();
         services.AddSingleton<KnowledgeManagementService>();
         services.AddSingleton<ProgressService>();
         services.AddSingleton<AiGuideService>();
         services.AddSingleton<IAiGuide>(sp => sp.GetRequiredService<AiGuideService>());
         services.AddSingleton<ReportService>();
+        services.AddSingleton<IAtlasFacade, AtlasFacade>();
 
         return services;
     }

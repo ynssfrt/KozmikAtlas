@@ -1,19 +1,29 @@
 using KozmikAtlas.Application.Abstractions;
 using KozmikAtlas.Application.DTOs;
+using KozmikAtlas.Application.Events;
 using KozmikAtlas.Domain.Entities;
 using KozmikAtlas.Domain.Enums;
 using KozmikAtlas.Domain.Exceptions;
+using KozmikAtlas.Domain.Factories;
 
 namespace KozmikAtlas.Application.Services;
 
 public sealed class KnowledgeManagementService
 {
     private readonly IKnowledgeRepository _repo;
+    private readonly IKnowledgeNodeFactory _nodeFactory;
+    private readonly IExplorationEventPublisher _eventPublisher;
     private readonly IAppLogger _logger;
 
-    public KnowledgeManagementService(IKnowledgeRepository repo, IAppLogger logger)
+    public KnowledgeManagementService(
+        IKnowledgeRepository repo,
+        IKnowledgeNodeFactory nodeFactory,
+        IExplorationEventPublisher eventPublisher,
+        IAppLogger logger)
     {
         _repo = repo;
+        _nodeFactory = nodeFactory;
+        _eventPublisher = eventPublisher;
         _logger = logger;
     }
 
@@ -23,9 +33,29 @@ public sealed class KnowledgeManagementService
         {
             if (!request.Id.HasValue || request.Id.Value == Guid.Empty)
             {
-                KnowledgeNode created = CreateNodeFromRequest(request);
+                var spec = new KnowledgeNodeCreationSpec(
+                    request.NodeType,
+                    request.Title,
+                    request.Summary,
+                    request.Domain,
+                    request.Difficulty,
+                    request.Tags,
+                    request.QuestionText,
+                    request.LearningObjective,
+                    request.WhatWeKnow,
+                    request.WhatWeDoNotKnow,
+                    request.Definition,
+                    request.KeyTakeaway,
+                    request.Claim,
+                    request.UncertaintyNote,
+                    request.FalsifiabilityNote,
+                    request.EvidenceDescription,
+                    request.EvidenceStrength,
+                    request.MethodologyNote);
+
+                KnowledgeNode created = _nodeFactory.Create(spec);
                 await _repo.AddNodeAsync(created, ct);
-                _logger.Info($"Yeni bilgi düğümü eklendi: {created.Title} ({created.NodeTypeName})");
+                _eventPublisher.Publish(new KnowledgeNodeMutatedEvent(created.Id, created.Title, "eklendi", DateTime.UtcNow));
                 return OperationResult<Guid>.Ok(created.Id, $"'{created.Title}' düğümü başarıyla oluşturuldu.");
             }
 
@@ -64,7 +94,7 @@ public sealed class KnowledgeManagementService
             }
 
             await _repo.UpdateNodeAsync(existing, ct);
-            _logger.Info($"Bilgi düğümü güncellendi: {existing.Title}");
+            _eventPublisher.Publish(new KnowledgeNodeMutatedEvent(existing.Id, existing.Title, "güncellendi", DateTime.UtcNow));
             return OperationResult<Guid>.Ok(existing.Id, $"'{existing.Title}' düğümü güncellendi.");
         }
         catch (DomainValidationException ex)
@@ -90,7 +120,7 @@ public sealed class KnowledgeManagementService
                 return OperationResult.Fail("Silinecek bilgi düğümü bulunamadı.");
 
             await _repo.DeleteNodeAsync(nodeId, ct);
-            _logger.Info($"Bilgi düğümü silindi: {existing.Title}");
+            _eventPublisher.Publish(new KnowledgeNodeMutatedEvent(existing.Id, existing.Title, "silindi", DateTime.UtcNow));
             return OperationResult.Ok($"'{existing.Title}' düğümü ve ilişkili bağlantıları temizlenerek silindi.");
         }
         catch (Exception ex)
@@ -361,57 +391,5 @@ public sealed class KnowledgeManagementService
             _logger.Error("Keşif rotası silinirken hata oluştu.", ex);
             return OperationResult.Fail("Keşif rotası silinirken bir hata oluştu.");
         }
-    }
-
-    private static KnowledgeNode CreateNodeFromRequest(SaveNodeRequest r)
-    {
-        return r.NodeType.Trim().ToLowerInvariant() switch
-        {
-            "question" or "soru" => new QuestionNode(
-                Guid.NewGuid(),
-                r.Title,
-                r.Summary,
-                r.Domain,
-                r.Difficulty,
-                r.QuestionText ?? string.Empty,
-                r.LearningObjective ?? string.Empty,
-                r.WhatWeKnow ?? string.Empty,
-                r.WhatWeDoNotKnow ?? string.Empty,
-                r.Tags),
-
-            "concept" or "kavram" => new ConceptNode(
-                Guid.NewGuid(),
-                r.Title,
-                r.Summary,
-                r.Domain,
-                r.Difficulty,
-                r.Definition ?? string.Empty,
-                r.KeyTakeaway,
-                r.Tags),
-
-            "hypothesis" or "hipotez" => new HypothesisNode(
-                Guid.NewGuid(),
-                r.Title,
-                r.Summary,
-                r.Domain,
-                r.Difficulty,
-                r.Claim ?? string.Empty,
-                r.UncertaintyNote ?? string.Empty,
-                r.FalsifiabilityNote,
-                r.Tags),
-
-            "evidence" or "kanıt" or "kanit" => new EvidenceNode(
-                Guid.NewGuid(),
-                r.Title,
-                r.Summary,
-                r.Domain,
-                r.Difficulty,
-                r.EvidenceDescription ?? string.Empty,
-                r.EvidenceStrength ?? EvidenceStrength.Orta,
-                r.MethodologyNote,
-                r.Tags),
-
-            _ => throw new DomainValidationException("Geçersiz bilgi düğümü türü. Soru, Kavram, Hipotez veya Kanıt seçilmelidir.")
-        };
     }
 }

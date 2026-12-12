@@ -1,5 +1,6 @@
 using KozmikAtlas.Domain.Enums;
 using KozmikAtlas.Domain.Exceptions;
+using KozmikAtlas.Domain.States;
 
 namespace KozmikAtlas.Domain.Entities;
 
@@ -60,27 +61,22 @@ public sealed class NodeProgress
         Status = ProgressStatus.NotStarted;
     }
 
-    public void MarkInProgress(DateTime? utcNow = null)
-    {
-        var now = utcNow ?? DateTime.UtcNow;
-        Status = ProgressStatus.InProgress;
-        LastViewedAt = now;
-        CompletedAt = null;
-    }
+    public INodeProgressState CurrentState => NodeProgressStateResolver.Resolve(Status);
 
-    public void MarkCompleted(DateTime? utcNow = null)
-    {
-        var now = utcNow ?? DateTime.UtcNow;
-        Status = ProgressStatus.Completed;
-        LastViewedAt = now;
-        CompletedAt = now;
-    }
+    public void MarkInProgress(DateTime? utcNow = null) =>
+        CurrentState.MarkInProgress(this, utcNow ?? DateTime.UtcNow);
 
-    public void Reset(DateTime? utcNow = null)
+    public void MarkCompleted(DateTime? utcNow = null) =>
+        CurrentState.MarkCompleted(this, utcNow ?? DateTime.UtcNow);
+
+    public void Reset(DateTime? utcNow = null) =>
+        CurrentState.Reset(this, utcNow ?? DateTime.UtcNow);
+
+    internal void ApplyState(ProgressStatus status, DateTime? lastViewedAtUtc, DateTime? completedAtUtc)
     {
-        Status = ProgressStatus.NotStarted;
-        LastViewedAt = utcNow ?? DateTime.UtcNow;
-        CompletedAt = null;
+        Status = status;
+        LastViewedAt = lastViewedAtUtc;
+        CompletedAt = completedAtUtc;
     }
 }
 

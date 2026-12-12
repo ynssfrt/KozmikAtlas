@@ -1,8 +1,7 @@
 using DevExpress.XtraBars.Navigation;
 using DevExpress.XtraEditors;
-using KozmikAtlas.Application.Abstractions;
-using KozmikAtlas.Application.DTOs;
-using KozmikAtlas.Application.Services;
+using KozmikAtlas.Application.Events;
+using KozmikAtlas.Application.Facade;
 using KozmikAtlas.Domain.Enums;
 using KozmikAtlas.WinForms.Dialogs;
 using KozmikAtlas.WinForms.Navigation;
@@ -11,15 +10,9 @@ using KozmikAtlas.WinForms.Views;
 
 namespace KozmikAtlas.WinForms;
 
-public sealed class MainForm : XtraForm, INavigationHost
+public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
 {
-    private readonly ExplorationService _explorationService;
-    private readonly KnowledgeManagementService _managementService;
-    private readonly ProgressService _progressService;
-    private readonly IAiGuide _aiGuide;
-    private readonly IAiTextGenerator _aiGenerator;
-    private readonly ReportService _reportService;
-    private readonly IUserSettingsStore _settingsStore;
+    private readonly IAtlasFacade _atlas;
 
     private readonly Panel _topBar = new();
     private readonly Panel _statusBar = new();
@@ -40,38 +33,40 @@ public sealed class MainForm : XtraForm, INavigationHost
     private readonly ReportSummaryView _reportView;
     private readonly ContentManagementView _contentMgmtView;
 
-    public MainForm(
-        ExplorationService explorationService,
-        KnowledgeManagementService managementService,
-        ProgressService progressService,
-        IAiGuide aiGuide,
-        IAiTextGenerator aiGenerator,
-        ReportService reportService,
-        IUserSettingsStore settingsStore)
+    public MainForm(IAtlasFacade atlas)
     {
-        _explorationService = explorationService;
-        _managementService = managementService;
-        _progressService = progressService;
-        _aiGuide = aiGuide;
-        _aiGenerator = aiGenerator;
-        _reportService = reportService;
-        _settingsStore = settingsStore;
+        _atlas = atlas;
 
-        _dashboardView = new DashboardView(_explorationService, this);
-        _searchView = new SearchExplorerView(_explorationService, this);
-        _nodeDetailView = new NodeDetailView(_explorationService, _progressService, this);
-        _mapView = new AtlasMapView(_explorationService, this);
-        _routesView = new RoutesView(_explorationService, _managementService, _progressService, this);
-        _compareView = new HypothesisCompareView(_explorationService, this);
-        _aiGuideView = new AiGuideView(_aiGuide, _aiGenerator, _explorationService, _progressService, _settingsStore, this);
-        _personalTraceView = new PersonalTraceView(_progressService, _explorationService, this);
-        _reportView = new ReportSummaryView(_reportService, this);
-        _contentMgmtView = new ContentManagementView(_explorationService, _managementService, this);
+        _dashboardView = new DashboardView(_atlas.Exploration, this);
+        _searchView = new SearchExplorerView(_atlas.Exploration, this);
+        _nodeDetailView = new NodeDetailView(_atlas.Exploration, _atlas.Progress, this);
+        _mapView = new AtlasMapView(_atlas.Exploration, this);
+        _routesView = new RoutesView(_atlas.Exploration, _atlas.Management, _atlas.Progress, this);
+        _compareView = new HypothesisCompareView(_atlas.Exploration, this);
+        _aiGuideView = new AiGuideView(_atlas.AiGuide, _atlas.AiGenerator, _atlas.Exploration, _atlas.Progress, _atlas.Settings, this);
+        _personalTraceView = new PersonalTraceView(_atlas.Progress, _atlas.Exploration, this);
+        _reportView = new ReportSummaryView(_atlas.Reports, this);
+        _contentMgmtView = new ContentManagementView(_atlas.Exploration, _atlas.Management, this);
 
         InitializeShell();
         AtlasTheme.ThemeChanged += ApplyShellTheme;
+        _atlas.Events.Subscribe(this);
+        FormClosed += (_, _) => _atlas.Events.Unsubscribe(this);
+
         ApplyShellTheme();
         Shown += async (_, _) => await OpenDashboardAsync();
+    }
+
+    public void OnEvent(ExplorationEvent explorationEvent)
+    {
+        if (IsDisposed)
+            return;
+
+        void UpdateStatus() => ShowStatus($"[{explorationEvent.Category}] {explorationEvent.Description}");
+        if (InvokeRequired)
+            BeginInvoke((Action)UpdateStatus);
+        else
+            UpdateStatus();
     }
 
     private void InitializeShell()
@@ -125,7 +120,7 @@ public sealed class MainForm : XtraForm, INavigationHost
         btnAiSettings.Appearance.Options.UseForeColor = true;
         btnAiSettings.Click += (_, _) =>
         {
-            using var dlg = new AiSettingsDialog(_settingsStore, _aiGenerator);
+            using var dlg = new AiSettingsDialog(_atlas.Settings, _atlas.AiGenerator);
             if (dlg.ShowDialog(this) == DialogResult.OK)
                 ShowStatus("Google Gemini API ayarları yerel klasöre kaydedildi.");
         };
@@ -191,7 +186,7 @@ public sealed class MainForm : XtraForm, INavigationHost
         _statusBar.Padding = new Padding(12, 5, 12, 4);
         _lblStatus.Dock = DockStyle.Fill;
         _lblStatus.Appearance.Font = AtlasTheme.CaptionFont;
-        _lblStatus.Text = $"Hazır • Yerel SQLite DB: {_settingsStore.GetDatabaseFilePath()}";
+        _lblStatus.Text = $"Hazır • Yerel SQLite DB: {_atlas.Settings.GetDatabaseFilePath()}";
         _statusBar.Controls.Add(_lblStatus);
 
         // Content Host
@@ -217,8 +212,8 @@ public sealed class MainForm : XtraForm, INavigationHost
         var nextDark = !AtlasTheme.IsDark;
         AtlasTheme.ApplyTheme(nextDark);
 
-        var current = await _settingsStore.LoadAiSettingsAsync();
-        await _settingsStore.SaveAiSettingsAsync(current with { IsDarkTheme = nextDark });
+        var current = await _atlas.Settings.LoadAiSettingsAsync();
+        await _atlas.Settings.SaveAiSettingsAsync(current with { IsDarkTheme = nextDark });
         ShowStatus(nextDark ? "Koyu Kozmik tema etkinleştirildi." : "Açık tema etkinleştirildi.");
     }
 

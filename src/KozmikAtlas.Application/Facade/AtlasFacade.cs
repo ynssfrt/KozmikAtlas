@@ -1,0 +1,53 @@
+using KozmikAtlas.Application.Abstractions;
+using KozmikAtlas.Application.Events;
+using KozmikAtlas.Application.Services;
+
+namespace KozmikAtlas.Application.Facade;
+
+/// <summary>
+/// GoF Facade Pattern: Provides a unified, cohesive entry point for the presentation layer
+/// over Kozmik Atlas's exploration, management, progress, AI, reporting, settings, and event subsystems.
+/// </summary>
+public interface IAtlasFacade
+{
+    ExplorationService Exploration { get; }
+    KnowledgeManagementService Management { get; }
+    ProgressService Progress { get; }
+    IAiGuide AiGuide { get; }
+    IAiTextGenerator AiGenerator { get; }
+    ReportService Reports { get; }
+    IUserSettingsStore Settings { get; }
+    IExplorationEventPublisher Events { get; }
+}
+
+public sealed class AtlasFacade : IAtlasFacade
+{
+    public AtlasFacade(
+        ExplorationService exploration,
+        KnowledgeManagementService management,
+        ProgressService progress,
+        IAiGuide aiGuide,
+        IAiTextGenerator aiGenerator,
+        ReportService reports,
+        IUserSettingsStore settings,
+        IExplorationEventPublisher events)
+    {
+        Exploration = exploration;
+        Management = management;
+        Progress = progress;
+        AiGuide = aiGuide;
+        AiGenerator = aiGenerator;
+        Reports = reports;
+        Settings = settings;
+        Events = events;
+    }
+
+    public ExplorationService Exploration { get; }
+    public KnowledgeManagementService Management { get; }
+    public ProgressService Progress { get; }
+    public IAiGuide AiGuide { get; }
+    public IAiTextGenerator AiGenerator { get; }
+    public ReportService Reports { get; }
+    public IUserSettingsStore Settings { get; }
+    public IExplorationEventPublisher Events { get; }
+}
