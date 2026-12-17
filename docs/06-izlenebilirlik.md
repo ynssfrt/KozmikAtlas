@@ -6,7 +6,7 @@
 | FR-02 | `NodeDetailView`, `KnowledgeNode` alt türleri (`GetDisplaySummary`, `GetEpistemicBanner`) | `DomainAndOopTests.KnowledgeNode_Subtypes_Exhibit_Polymorphic_DisplaySummary_And_EpistemicStatus` |
 | FR-03 | `SearchExplorerView`, `ExplorationService.SearchNodesAsync`, `EfKnowledgeRepository.SearchAsync` | `SqliteIntegrationTests.Search_And_Filters_Return_Accurate_Results` |
 | FR-04 | `AtlasMapView` (`DiagramControl`: 1-adım vurgulama, ısı haritası, PNG/SVG dışa aktarma), `KnowledgeMapAnalyzer`, `ExplorationService.GetKnowledgeMapAsync` | `KnowledgeMapAnalyzerTests` (1-adım komşuluk, ısı haritası istatistikleri, en kısa yol) |
-| FR-05 | `RoutesView`, `IExplorationStrategy`, `CuriosityFirstStrategy`, `BalancedLearningStrategy` | `DomainAndOopTests.Strategies_Produce_Distinct_Ordered_Valid_Paths_Without_Duplicate_Steps` |
+| FR-05 | `RoutesView`, `PathEditorDialog`, `IExplorationPathBuilder`, `IExplorationStrategy` (`CuriosityFirst`, `BalancedLearning`) | `DomainAndOopTests` & `BuilderAndPathEditorTests` (stratejiler, özel rota oluşturma/sıralama/yayınlama/arşivleme) |
 | FR-06 | `NodeProgress`, `ProgressService.SetNodeProgressAsync`, `NodeDetailView`, `RoutesView` | `DomainAndOopTests.NodeProgress_Follows_StateMachine_Transitions` & `SqliteIntegrationTests.Progress_Bookmarks_And_Journal_Persist_Across_Service_Reloads` |
 | FR-07 | `Bookmark`, `JournalEntry`, `PersonalTraceView`, `NodeDetailView` | `SqliteIntegrationTests.Progress_Bookmarks_And_Journal_Persist_Across_Service_Reloads` |
 | FR-08 | `ContentManagementView`, `NodeEditorDialog`, `RelationEditorDialog`, `KnowledgeManagementService` | `SqliteIntegrationTests.Crud_Validation_And_Source_Evidence_Linking_Work_EndToEnd` & `DomainAndOopTests.Encapsulation_Rejects_Invalid_Title_Summary_Url_SelfLink_And_EmptyPathPublish` |
@@ -25,4 +25,4 @@
 | NFR-07 | `scripts/publish-release.ps1` (`win-x64` self-contained) & `docs/08-kurulum-ve-kullanim-kilavuzu.md` | `scripts/verify-clean-env.ps1` (izole `LOCALAPPDATA` ile ilk açılış DB + log doğrulaması) |
 | NFR-08 | `AiGuideView` (`CancellationTokenSource` iptal, yeniden deneme, bekleme durumu) & `CachingAiTextGeneratorDecorator` | `DesignPatternsTests.DecoratorPattern_Caches_Successful_Responses_And_Logs_Telemetry` |
 | NFR-09 | `LocalDataPaths` (`%LocalAppData%\KozmikAtlas\atlas.db`, `Settings`, `Logs`) | `scripts/verify-clean-env.ps1` (izole kullanıcı dizini doğrulaması) |
-| YTM-DP | 8 GoF Tasarım Kalıbı: Factory, Strategy, State, Adapter, Decorator, Facade, Observer, Template Method (`docs/07-tasarim-kaliplari-ve-adr.md`, `docs/UML/09-design-patterns.puml`) | `DesignPatternsTests` & `TemplateMethodAndBackupTests` |
+| YTM-DP | 9 GoF Tasarım Kalıbı: Factory, Builder, Strategy, State, Adapter, Decorator, Facade, Observer, Template Method (`docs/07-tasarim-kaliplari-ve-adr.md`, `docs/UML/09-design-patterns.puml`) | `DesignPatternsTests`, `TemplateMethodAndBackupTests`, `BuilderAndPathEditorTests` |

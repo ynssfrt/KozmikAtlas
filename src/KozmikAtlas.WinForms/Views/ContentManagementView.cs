@@ -154,13 +154,25 @@ public sealed class ContentManagementView : XtraUserControl
     private void BuildPathsTab(XtraTabPage page)
     {
         var bar = new Panel { Dock = DockStyle.Top, Height = 44, Padding = new Padding(8, 6, 8, 6) };
-        var btnOpen = CreateButton("Rotayı Görüntüle →", 8, 155, AtlasTheme.NavyPrimary, async () =>
+        var btnAdd = CreateButton("+ Yeni Rota", 8, 115, Color.FromArgb(4, 120, 87), async () => await EditOrAddPathAsync(null));
+        var btnEdit = CreateButton("✎ Düzenle", 131, 105, Color.FromArgb(15, 30, 54), async () =>
+        {
+            if (_pathsView.GetFocusedRow() is PathMgmtRow r)
+            {
+                var detail = await _explorationService.GetPathDetailAsync(r.Id);
+                if (detail is not null)
+                    await EditOrAddPathAsync(detail);
+            }
+        });
+        var btnPublish = CreateButton("✓ Yayınla", 244, 100, Color.FromArgb(13, 122, 122), async () => await ChangeSelectedPathStatusAsync(Domain.Enums.PathStatus.Published));
+        var btnArchive = CreateButton("Arşivle", 352, 85, Color.FromArgb(100, 116, 139), async () => await ChangeSelectedPathStatusAsync(Domain.Enums.PathStatus.Archived));
+        var btnOpen = CreateButton("Görüntüle →", 445, 115, Color.FromArgb(67, 56, 202), async () =>
         {
             if (_pathsView.GetFocusedRow() is PathMgmtRow r)
                 await _nav.OpenRoutesAsync(r.Id);
         });
-        var btnDelete = CreateButton("Seçili Rotayı Sil", 172, 135, Color.FromArgb(185, 28, 28), async () => await DeleteSelectedPathAsync());
-        bar.Controls.AddRange(new Control[] { btnOpen, btnDelete });
+        var btnDelete = CreateButton("Rotayı Sil", 568, 105, Color.FromArgb(185, 28, 28), async () => await DeleteSelectedPathAsync());
+        bar.Controls.AddRange(new Control[] { btnAdd, btnEdit, btnPublish, btnArchive, btnOpen, btnDelete });
 
         ConfigureGrid(_pathsGrid, _pathsView);
         page.Controls.Add(_pathsGrid);
@@ -369,6 +381,29 @@ public sealed class ContentManagementView : XtraUserControl
         HandleResult(res.IsSuccess, res.Message);
         if (res.IsSuccess)
             _txtLinkNote.Text = string.Empty;
+    }
+
+    private async Task EditOrAddPathAsync(PathDetailDto? existing)
+    {
+        using var dlg = new PathEditorDialog(_cachedNodes, existing);
+        if (dlg.ShowDialog(FindForm()) != DialogResult.OK || dlg.ResultRequest is null)
+            return;
+
+        var res = await _managementService.SavePathAsync(dlg.ResultRequest);
+        HandleResult(res.IsSuccess, res.Message);
+        if (res.IsSuccess)
+            await RefreshDataAsync();
+    }
+
+    private async Task ChangeSelectedPathStatusAsync(Domain.Enums.PathStatus status)
+    {
+        if (_pathsView.GetFocusedRow() is not PathMgmtRow row)
+            return;
+
+        var res = await _managementService.SetPathStatusAsync(row.Id, status);
+        HandleResult(res.IsSuccess, res.Message);
+        if (res.IsSuccess)
+            await RefreshDataAsync();
     }
 
     private async Task DeleteSelectedPathAsync()

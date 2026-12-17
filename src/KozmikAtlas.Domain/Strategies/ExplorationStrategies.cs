@@ -1,3 +1,4 @@
+using KozmikAtlas.Domain.Builders;
 using KozmikAtlas.Domain.Entities;
 using KozmikAtlas.Domain.Enums;
 using KozmikAtlas.Domain.Exceptions;
@@ -106,14 +107,14 @@ public sealed class CuriosityFirstStrategy : IExplorationStrategy
             ? $"{domainLabel} — Merak Odaklı Rota"
             : preferences.CustomTitle.Trim();
 
-        var path = new ExplorationPath(
-            Guid.NewGuid(),
-            title,
-            $"Büyük bir sorudan başlayarak bağlantılı hipotez, kanıt ve kavramlara uzanan {ordered.Count} adımlı merak odaklı keşif rotası.",
-            preferences.PreferredDomain,
-            ordered.Max(n => n.Difficulty),
-            Math.Max(10, ordered.Count * 7),
-            Name);
+        var builder = new ExplorationPathBuilder()
+            .WithInfo(
+                title,
+                $"Büyük bir sorudan başlayarak bağlantılı hipotez, kanıt ve kavramlara uzanan {ordered.Count} adımlı merak odaklı keşif rotası.",
+                preferences.PreferredDomain,
+                ordered.Max(n => n.Difficulty),
+                Math.Max(10, ordered.Count * 7))
+            .WithStrategy(Name);
 
         for (var i = 0; i < ordered.Count; i++)
         {
@@ -127,10 +128,10 @@ public sealed class CuriosityFirstStrategy : IExplorationStrategy
                 _ => "Düğümün bağlantılı ilişkilerini haritada incele."
             };
 
-            path.AddStep(i + 1, node.Id, prompt, isOptional: i >= ordered.Count - 1 && ordered.Count >= 5);
+            builder.AddStep(node.Id, prompt, isOptional: i >= ordered.Count - 1 && ordered.Count >= 5);
         }
 
-        return path;
+        return builder.Build();
     }
 
     private static int CuriosityPriority(KnowledgeNode node) => node switch
@@ -280,14 +281,14 @@ public sealed class BalancedLearningStrategy : IExplorationStrategy
             ? $"{domainLabel} — Dengeli Öğrenme Rotası"
             : preferences.CustomTitle.Trim();
 
-        var path = new ExplorationPath(
-            Guid.NewGuid(),
-            title,
-            $"Temel kavramlardan başlayıp kanıtlar üzerinden hipotezlere ilerleyen {ordered.Count} adımlı yapılandırılmış öğrenme rotası.",
-            preferences.PreferredDomain,
-            ordered.Max(n => n.Difficulty),
-            Math.Max(12, ordered.Count * 8),
-            Name);
+        var builder = new ExplorationPathBuilder()
+            .WithInfo(
+                title,
+                $"Temel kavramlardan başlayıp kanıtlar üzerinden hipotezlere ilerleyen {ordered.Count} adımlı yapılandırılmış öğrenme rotası.",
+                preferences.PreferredDomain,
+                ordered.Max(n => n.Difficulty),
+                Math.Max(12, ordered.Count * 8))
+            .WithStrategy(Name);
 
         for (var i = 0; i < ordered.Count; i++)
         {
@@ -301,10 +302,10 @@ public sealed class BalancedLearningStrategy : IExplorationStrategy
                 _ => "Adımı tamamla ve bir sonraki düğüme geç."
             };
 
-            path.AddStep(i + 1, node.Id, prompt, isOptional: false);
+            builder.AddStep(node.Id, prompt, isOptional: false);
         }
 
-        return path;
+        return builder.Build();
     }
 
     private static int PedagogicalStage(KnowledgeNode node) => node switch

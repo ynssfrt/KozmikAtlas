@@ -4,7 +4,7 @@ skinparam shadowing false
 hide empty members
 title Kozmik Atlas — GoF ve Mimari Tasarım Kalıpları Haritası (YTM)
 
-package "1. Yaratımsal (Creational) — Factory Pattern" #EEF2FF {
+package "1. Yaratımsal (Creational) — Factory & Builder Patterns" #EEF2FF {
   interface IKnowledgeNodeFactory {
     +Create(spec: KnowledgeNodeCreationSpec): KnowledgeNode
   }
@@ -12,6 +12,18 @@ package "1. Yaratımsal (Creational) — Factory Pattern" #EEF2FF {
   abstract class KnowledgeNode
   IKnowledgeNodeFactory <|.. KnowledgeNodeFactory
   KnowledgeNodeFactory ..> KnowledgeNode : instantiates\n(Question/Concept/Hypothesis/Evidence)
+
+  interface IExplorationPathBuilder {
+    +Reset(): IExplorationPathBuilder
+    +WithInfo(...): IExplorationPathBuilder
+    +AddStep(nodeId, prompt, isOptional): IExplorationPathBuilder
+    +PublishOnBuild(publish): IExplorationPathBuilder
+    +Build(): ExplorationPath
+  }
+  class ExplorationPathBuilder
+  class ExplorationPath
+  IExplorationPathBuilder <|.. ExplorationPathBuilder
+  ExplorationPathBuilder ..> ExplorationPath : builds step-by-step
 }
 
 package "2. Yapısal (Structural) — Adapter & Decorator Chain" #ECFDF5 {

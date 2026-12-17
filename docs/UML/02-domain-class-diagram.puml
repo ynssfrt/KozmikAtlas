@@ -168,6 +168,16 @@ package "Domain Patterns" {
   IKnowledgeNodeFactory <|.. KnowledgeNodeFactory
   KnowledgeNodeFactory ..> KnowledgeNode : creates
 
+  interface IExplorationPathBuilder <<Builder>> {
+    +WithInfo(...): IExplorationPathBuilder
+    +AddStep(nodeId, prompt, isOptional): IExplorationPathBuilder
+    +PublishOnBuild(publish): IExplorationPathBuilder
+    +Build(): ExplorationPath
+  }
+  class ExplorationPathBuilder
+  IExplorationPathBuilder <|.. ExplorationPathBuilder
+  ExplorationPathBuilder ..> ExplorationPath : builds
+
   interface IExplorationStrategy <<Strategy>> {
     +Key: string
     +Name: string

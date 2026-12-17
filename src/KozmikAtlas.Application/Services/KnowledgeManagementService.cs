@@ -1,6 +1,7 @@
 using KozmikAtlas.Application.Abstractions;
 using KozmikAtlas.Application.DTOs;
 using KozmikAtlas.Application.Events;
+using KozmikAtlas.Domain.Builders;
 using KozmikAtlas.Domain.Entities;
 using KozmikAtlas.Domain.Enums;
 using KozmikAtlas.Domain.Exceptions;
@@ -335,23 +336,17 @@ public sealed class KnowledgeManagementService
 
             if (!request.Id.HasValue || request.Id.Value == Guid.Empty)
             {
-                var path = new ExplorationPath(
-                    Guid.NewGuid(),
-                    request.Title,
-                    request.Description,
-                    request.Domain,
-                    request.Difficulty,
-                    request.EstimatedMinutes,
-                    request.StrategyName);
+                var builder = new ExplorationPathBuilder()
+                    .WithInfo(request.Title, request.Description, request.Domain, request.Difficulty, request.EstimatedMinutes)
+                    .WithStrategy(request.StrategyName)
+                    .PublishOnBuild(request.PublishImmediately);
 
-                var order = 1;
                 foreach (var step in request.Steps)
-                    path.AddStep(order++, step.NodeId, step.Prompt, step.IsOptional);
+                    builder.AddStep(step.NodeId, step.Prompt, step.IsOptional);
 
-                if (request.PublishImmediately)
-                    path.Publish();
-
+                var path = builder.Build();
                 await _repo.SavePathAsync(path, ct);
+                _eventPublisher.Publish(new KnowledgeNodeMutatedEvent(path.Id, path.Title, "rota oluşturuldu", DateTime.UtcNow));
                 return OperationResult<Guid>.Ok(path.Id, $"'{path.Title}' keşif rotası kaydedildi.");
             }
 
@@ -376,6 +371,41 @@ public sealed class KnowledgeManagementService
         {
             _logger.Error("Keşif rotası kaydedilirken hata oluştu.", ex);
             return OperationResult<Guid>.Fail("Keşif rotası kaydedilirken bir hata oluştu.");
+        }
+    }
+
+    public async Task<OperationResult> SetPathStatusAsync(Guid pathId, PathStatus targetStatus, CancellationToken ct = default)
+    {
+        try
+        {
+            var existing = await _repo.GetPathByIdAsync(pathId, ct);
+            if (existing is null)
+                return OperationResult.Fail("Durumu güncellenecek keşif rotası bulunamadı.");
+
+            switch (targetStatus)
+            {
+                case PathStatus.Published:
+                    existing.Publish();
+                    break;
+                case PathStatus.Archived:
+                    existing.Archive();
+                    break;
+                default:
+                    return OperationResult.Fail("Yalnızca Yayında veya Arşiv durumuna geçiş desteklenir.");
+            }
+
+            await _repo.UpdatePathAsync(existing, ct);
+            _eventPublisher.Publish(new KnowledgeNodeMutatedEvent(existing.Id, existing.Title, $"rota durumu: {existing.Status.ToDisplayName()}", DateTime.UtcNow));
+            return OperationResult.Ok($"'{existing.Title}' rotası '{existing.Status.ToDisplayName()}' durumuna alındı.");
+        }
+        catch (DomainValidationException ex)
+        {
+            return OperationResult.Fail(ex.Message);
+        }
+        catch (Exception ex)
+        {
+            _logger.Error("Rota durumu güncellenirken hata oluştu.", ex);
+            return OperationResult.Fail("Rota durumu güncellenemedi.");
         }
     }
 

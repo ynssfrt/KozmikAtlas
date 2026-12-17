@@ -380,9 +380,9 @@ public sealed class EfKnowledgeRepository : IKnowledgeRepository
             db.PathSteps.Add(new PathStep(existing.Id, step.StepOrder, step.NodeId, step.IsOptional, step.Prompt));
         }
 
-        if (path.Status == PathStatus.Published && existing.Status == PathStatus.Draft)
+        if (path.Status == PathStatus.Published && existing.Status != PathStatus.Published)
             existing.Publish();
-        else if (path.Status == PathStatus.Archived)
+        else if (path.Status == PathStatus.Archived && existing.Status != PathStatus.Archived)
             existing.Archive();
 
         await db.SaveChangesAsync(ct);

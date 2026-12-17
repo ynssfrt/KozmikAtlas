@@ -5,6 +5,7 @@ using KozmikAtlas.Application.DTOs;
 using KozmikAtlas.Application.Services;
 using KozmikAtlas.Domain.Enums;
 using KozmikAtlas.Domain.Strategies;
+using KozmikAtlas.WinForms.Dialogs;
 using KozmikAtlas.WinForms.Navigation;
 using KozmikAtlas.WinForms.Theme;
 
@@ -29,7 +30,9 @@ public sealed class RoutesView : XtraUserControl
     private readonly TextEdit _txtCustomTitle = new();
     private readonly LabelControl _lblActivePathTitle = new();
     private readonly LabelControl _lblActivePathDesc = new();
+    private readonly ProgressBarControl _routeProgressBar = new();
     private readonly SimpleButton _btnSaveDraft = new();
+    private readonly SimpleButton _btnEditSelected = new();
 
     private List<IExplorationStrategy> _strategies = new();
     private PathDetailDto? _currentDetail;
@@ -48,20 +51,20 @@ public sealed class RoutesView : XtraUserControl
         _nav = nav;
         InitializeLayout();
         AtlasTheme.ThemeChanged += () => BackColor = AtlasTheme.SurfaceBg;
+        BackColor = AtlasTheme.SurfaceBg;
     }
 
     private void InitializeLayout()
     {
         Dock = DockStyle.Fill;
-        BackColor = AtlasTheme.SurfaceBg;
         Padding = new Padding(14);
 
-        // Top Generator Panel (Strategy Pattern UI)
+        // Top Generator Panel (Strategy + Builder Pattern UI)
         var genPanel = new GroupControl
         {
-            Text = "Strateji Tabanlı Kişisel Keşif Rotası Üret (IExplorationStrategy)",
+            Text = "Strateji Tabanlı Keşif Rotası Üret veya Özel Rota Oluştur (Strategy + Builder)",
             Dock = DockStyle.Top,
-            Height = 112,
+            Height = 114,
             Padding = new Padding(10)
         };
 
@@ -100,9 +103,9 @@ public sealed class RoutesView : XtraUserControl
         {
             Text = "Taslak Rota Üret",
             Location = new Point(480, 66),
-            Size = new Size(145, 28)
+            Size = new Size(135, 28)
         };
-        btnGenerate.Appearance.BackColor = AtlasTheme.TealAccent;
+        btnGenerate.Appearance.BackColor = Color.FromArgb(13, 122, 122);
         btnGenerate.Appearance.ForeColor = Color.White;
         btnGenerate.Appearance.Font = AtlasTheme.BoldBodyFont;
         btnGenerate.Appearance.Options.UseBackColor = true;
@@ -110,19 +113,42 @@ public sealed class RoutesView : XtraUserControl
         btnGenerate.Click += async (_, _) => await GenerateDraftAsync();
 
         _btnSaveDraft.Text = "Taslağı Kaydet";
-        _btnSaveDraft.Location = new Point(635, 66);
-        _btnSaveDraft.Size = new Size(130, 28);
+        _btnSaveDraft.Location = new Point(623, 66);
+        _btnSaveDraft.Size = new Size(118, 28);
         _btnSaveDraft.Enabled = false;
-        _btnSaveDraft.Appearance.BackColor = AtlasTheme.NavyPrimary;
+        _btnSaveDraft.Appearance.BackColor = Color.FromArgb(15, 30, 54);
         _btnSaveDraft.Appearance.ForeColor = Color.White;
         _btnSaveDraft.Appearance.Options.UseBackColor = true;
         _btnSaveDraft.Appearance.Options.UseForeColor = true;
         _btnSaveDraft.Click += async (_, _) => await SaveCurrentDraftAsync();
 
+        var btnCreateCustom = new SimpleButton
+        {
+            Text = "+ Özel Rota Oluştur",
+            Location = new Point(749, 66),
+            Size = new Size(150, 28)
+        };
+        btnCreateCustom.Appearance.BackColor = Color.FromArgb(4, 120, 87);
+        btnCreateCustom.Appearance.ForeColor = Color.White;
+        btnCreateCustom.Appearance.Font = AtlasTheme.BoldBodyFont;
+        btnCreateCustom.Appearance.Options.UseBackColor = true;
+        btnCreateCustom.Appearance.Options.UseForeColor = true;
+        btnCreateCustom.Click += async (_, _) => await CreateOrEditCustomPathAsync(null);
+
+        _btnEditSelected.Text = "✎ Rotayı Düzenle";
+        _btnEditSelected.Location = new Point(907, 66);
+        _btnEditSelected.Size = new Size(135, 28);
+        _btnEditSelected.Enabled = false;
+        _btnEditSelected.Click += async (_, _) =>
+        {
+            if (_currentDetail is not null && !_isUnsavedDraft)
+                await CreateOrEditCustomPathAsync(_currentDetail);
+        };
+
         genPanel.Controls.AddRange(new Control[]
         {
             lblStrat, _cmbStrategy, lblDom, _cmbDomain, lblDiff, _cmbDifficulty,
-            lblSteps, _spnSteps, _txtCustomTitle, btnGenerate, _btnSaveDraft
+            lblSteps, _spnSteps, _txtCustomTitle, btnGenerate, _btnSaveDraft, btnCreateCustom, _btnEditSelected
         });
 
         // Main Split: Saved/Ready Paths (Left) + Selected Path Steps (Right)
@@ -147,9 +173,9 @@ public sealed class RoutesView : XtraUserControl
         grpPaths.Controls.Add(_pathsGrid);
         split.Panel1.Controls.Add(grpPaths);
 
-        // Right panel: Path Details + Steps
+        // Right panel: Path Details + Progress Bar + Steps
         var grpSteps = new GroupControl { Text = "Rota Adımları ve İlerleme", Dock = DockStyle.Fill };
-        var stepsHeader = new Panel { Dock = DockStyle.Top, Height = 82, Padding = new Padding(8) };
+        var stepsHeader = new Panel { Dock = DockStyle.Top, Height = 104, Padding = new Padding(8) };
 
         _lblActivePathTitle.Location = new Point(8, 6);
         _lblActivePathTitle.Appearance.Font = AtlasTheme.SectionFont;
@@ -157,14 +183,32 @@ public sealed class RoutesView : XtraUserControl
 
         _lblActivePathDesc.Location = new Point(8, 30);
         _lblActivePathDesc.AutoSizeMode = LabelAutoSizeMode.Vertical;
-        _lblActivePathDesc.Size = new Size(650, 38);
+        _lblActivePathDesc.Size = new Size(650, 36);
         _lblActivePathDesc.Appearance.Font = AtlasTheme.CaptionFont;
         _lblActivePathDesc.Appearance.ForeColor = AtlasTheme.TextMuted;
         _lblActivePathDesc.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
 
-        var stepButtons = new Panel { Dock = DockStyle.Bottom, Height = 40, Padding = new Padding(6) };
-        var btnOpenStep = new SimpleButton { Text = "Adım Düğümünü Aç →", Location = new Point(6, 6), Size = new Size(160, 28) };
-        btnOpenStep.Appearance.BackColor = AtlasTheme.QuestionColor;
+        _routeProgressBar.Location = new Point(8, 74);
+        _routeProgressBar.Size = new Size(640, 20);
+        _routeProgressBar.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        _routeProgressBar.Properties.Maximum = 100;
+        _routeProgressBar.Properties.ShowTitle = true;
+        _routeProgressBar.Properties.PercentView = true;
+
+        stepsHeader.Controls.AddRange(new Control[] { _lblActivePathTitle, _lblActivePathDesc, _routeProgressBar });
+
+        var stepButtons = new Panel { Dock = DockStyle.Bottom, Height = 42, Padding = new Padding(6) };
+
+        var btnContinueNext = new SimpleButton { Text = "▶ Sıradaki Adıma Devam Et →", Location = new Point(6, 6), Size = new Size(205, 28) };
+        btnContinueNext.Appearance.BackColor = Color.FromArgb(13, 122, 122);
+        btnContinueNext.Appearance.ForeColor = Color.White;
+        btnContinueNext.Appearance.Font = AtlasTheme.BoldBodyFont;
+        btnContinueNext.Appearance.Options.UseBackColor = true;
+        btnContinueNext.Appearance.Options.UseForeColor = true;
+        btnContinueNext.Click += async (_, _) => await ContinueNextIncompleteStepAsync();
+
+        var btnOpenStep = new SimpleButton { Text = "Seçili Adımı Aç →", Location = new Point(219, 6), Size = new Size(140, 28) };
+        btnOpenStep.Appearance.BackColor = Color.FromArgb(67, 56, 202);
         btnOpenStep.Appearance.ForeColor = Color.White;
         btnOpenStep.Appearance.Options.UseBackColor = true;
         btnOpenStep.Appearance.Options.UseForeColor = true;
@@ -174,8 +218,8 @@ public sealed class RoutesView : XtraUserControl
                 await _nav.OpenNodeDetailAsync(step.NodeId);
         };
 
-        var btnCompleteStep = new SimpleButton { Text = "✓ Adımı Tamamlandı İşaretle", Location = new Point(176, 6), Size = new Size(195, 28) };
-        btnCompleteStep.Appearance.BackColor = AtlasTheme.EvidenceColor;
+        var btnCompleteStep = new SimpleButton { Text = "✓ Adımı Tamamlandı İşaretle", Location = new Point(367, 6), Size = new Size(195, 28) };
+        btnCompleteStep.Appearance.BackColor = Color.FromArgb(4, 120, 87);
         btnCompleteStep.Appearance.ForeColor = Color.White;
         btnCompleteStep.Appearance.Options.UseBackColor = true;
         btnCompleteStep.Appearance.Options.UseForeColor = true;
@@ -189,8 +233,7 @@ public sealed class RoutesView : XtraUserControl
             }
         };
 
-        stepButtons.Controls.AddRange(new Control[] { btnOpenStep, btnCompleteStep });
-        stepsHeader.Controls.AddRange(new Control[] { _lblActivePathTitle, _lblActivePathDesc });
+        stepButtons.Controls.AddRange(new Control[] { btnContinueNext, btnOpenStep, btnCompleteStep });
 
         _stepsGrid.Dock = DockStyle.Fill;
         _stepsGrid.MainView = _stepsView;
@@ -250,13 +293,49 @@ public sealed class RoutesView : XtraUserControl
         }
 
         if (pathId.HasValue)
-        {
             await LoadSavedPathDetailAsync(pathId.Value);
-        }
         else if (rows.Count > 0)
-        {
             await LoadSavedPathDetailAsync(rows[0].Id);
+    }
+
+    private async Task CreateOrEditCustomPathAsync(PathDetailDto? existing)
+    {
+        var allNodes = await _explorationService.SearchNodesAsync(new KnowledgeSearchCriteria());
+        using var dlg = new PathEditorDialog(allNodes, existing);
+        if (dlg.ShowDialog(FindForm()) != DialogResult.OK || dlg.ResultRequest is null)
+            return;
+
+        var res = await _managementService.SavePathAsync(dlg.ResultRequest);
+        _nav.ShowStatus(res.Message, !res.IsSuccess);
+        if (!res.IsSuccess)
+        {
+            XtraMessageBox.Show(res.Message, "Rota Doğrulama Uyarısı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
         }
+
+        await RefreshDataAsync(res.Data);
+    }
+
+    private async Task ContinueNextIncompleteStepAsync()
+    {
+        if (_currentDetail is null || _currentDetail.Steps.Count == 0)
+            return;
+
+        var nextStep = _currentDetail.Steps
+            .OrderBy(s => s.StepOrder)
+            .FirstOrDefault(s => s.ProgressStatus != ProgressStatus.Completed);
+
+        if (nextStep is null)
+        {
+            XtraMessageBox.Show(
+                $"Tebrikler! '{_currentDetail.Title}' rotasındaki tüm adımları tamamladınız.",
+                "Rota Tamamlandı",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+            return;
+        }
+
+        await _nav.OpenNodeDetailAsync(nextStep.NodeId);
     }
 
     private async Task GenerateDraftAsync()
@@ -301,6 +380,7 @@ public sealed class RoutesView : XtraUserControl
 
         _isUnsavedDraft = true;
         _btnSaveDraft.Enabled = true;
+        _btnEditSelected.Enabled = false;
         DisplayPathDetail(res.Data, isDraft: true);
         _nav.ShowStatus(res.Message);
     }
@@ -342,6 +422,7 @@ public sealed class RoutesView : XtraUserControl
 
         _isUnsavedDraft = false;
         _btnSaveDraft.Enabled = false;
+        _btnEditSelected.Enabled = true;
         DisplayPathDetail(detail, isDraft: false);
     }
 
@@ -351,6 +432,10 @@ public sealed class RoutesView : XtraUserControl
         var draftBadge = isDraft ? " [KAYDEDİLMEMİŞ TASLAK]" : $" [{detail.StatusName}]";
         _lblActivePathTitle.Text = $"{detail.Title}{draftBadge}";
         _lblActivePathDesc.Text = $"{detail.Description}  •  Strateji: {detail.StrategyName}  •  Tahmini Süre: {detail.EstimatedMinutes} dk";
+
+        var completedCount = detail.Steps.Count(s => s.ProgressStatus == ProgressStatus.Completed);
+        var pct = detail.Steps.Count == 0 ? 0 : (int)Math.Round(completedCount * 100.0 / detail.Steps.Count);
+        _routeProgressBar.EditValue = pct;
 
         var stepRows = detail.Steps.Select(s => new StepRow(
             s.NodeId,
@@ -377,14 +462,9 @@ public sealed class RoutesView : XtraUserControl
             return;
 
         if (_isUnsavedDraft)
-        {
             await RefreshDataAsync();
-        }
         else
-        {
-            var id = _currentDetail.Id;
-            await RefreshDataAsync(id);
-        }
+            await RefreshDataAsync(_currentDetail.Id);
     }
 
     private sealed record PathRow(Guid Id, string Başlık, string Alan, string Strateji, string İlerleme, string Süre, string Durum);
