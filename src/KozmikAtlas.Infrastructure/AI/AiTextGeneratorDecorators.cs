@@ -72,7 +72,9 @@ public sealed class CachingAiTextGeneratorDecorator : IAiTextGenerator
         AiPromptContext context,
         CancellationToken cancellationToken = default)
     {
-        var key = $"{context.NodeTitle}||{context.UserQuestion.Trim()}";
+        var historyCount = context.ConversationHistory?.Count ?? 0;
+        var lastTurn = historyCount > 0 ? context.ConversationHistory![historyCount - 1].Text : string.Empty;
+        var key = $"{context.NodeTitle}||{historyCount}||{lastTurn.GetHashCode()}||{context.UserQuestion.Trim()}";
         if (_cache.TryGetValue(key, out var entry) && DateTime.UtcNow - entry.StoredAtUtc <= _ttl)
         {
             return entry.Result;

@@ -113,7 +113,7 @@ public sealed class GeminiAiTextGenerator : IAiTextGenerator
         }
 
         var endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent";
-        var prompt = BuildGroundedPrompt(context);
+        var contents = BuildGeminiContents(context);
 
         var payload = new
         {
@@ -134,18 +134,11 @@ public sealed class GeminiAiTextGenerator : IAiTextGenerator
                     }
                 }
             },
-            contents = new[]
-            {
-                new
-                {
-                    role = "user",
-                    parts = new[] { new { text = prompt } }
-                }
-            },
+            contents,
             generationConfig = new
             {
                 temperature = 0.4,
-                maxOutputTokens = 900
+                maxOutputTokens = 1024
             }
         };
 
@@ -203,7 +196,55 @@ public sealed class GeminiAiTextGenerator : IAiTextGenerator
         }
     }
 
-    private static string BuildGroundedPrompt(AiPromptContext ctx)
+    private static List<object> BuildGeminiContents(AiPromptContext ctx)
+    {
+        var contents = new List<object>();
+
+        if (ctx.ConversationHistory is { Count: > 0 })
+        {
+            // Seed grounded scientific context on the initial user turn, then replay recent conversation turns
+            contents.Add(new
+            {
+                role = "user",
+                parts = new[] { new { text = BuildGroundedContextHeader(ctx) } }
+            });
+            contents.Add(new
+            {
+                role = "model",
+                parts = new[] { new { text = "Bağlamı ve doğrulanabilir kaynak listesini aldım; sorularınızı bu çerçevede yanıtlamaya hazırım." } }
+            });
+
+            foreach (var turn in ctx.ConversationHistory)
+            {
+                var geminiRole = string.Equals(turn.Role, "assistant", StringComparison.OrdinalIgnoreCase)
+                    ? "model"
+                    : "user";
+                contents.Add(new
+                {
+                    role = geminiRole,
+                    parts = new[] { new { text = turn.Text } }
+                });
+            }
+
+            contents.Add(new
+            {
+                role = "user",
+                parts = new[] { new { text = ctx.UserQuestion } }
+            });
+
+            return contents;
+        }
+
+        contents.Add(new
+        {
+            role = "user",
+            parts = new[] { new { text = BuildGroundedPrompt(ctx) } }
+        });
+
+        return contents;
+    }
+
+    private static string BuildGroundedContextHeader(AiPromptContext ctx)
     {
         var sb = new StringBuilder();
         sb.AppendLine($"Keşif Alanı: {ctx.DomainName}");
@@ -235,6 +276,12 @@ public sealed class GeminiAiTextGenerator : IAiTextGenerator
                 sb.AppendLine($"- {src.Title} | {src.AuthorOrOrganization} ({src.Publisher}) | Güvenilirlik: {src.ReliabilityNote}");
         }
 
+        return sb.ToString();
+    }
+
+    private static string BuildGroundedPrompt(AiPromptContext ctx)
+    {
+        var sb = new StringBuilder(BuildGroundedContextHeader(ctx));
         sb.AppendLine();
         sb.AppendLine($"Kullanıcının Sorusu / İsteği: {ctx.UserQuestion}");
         return sb.ToString();

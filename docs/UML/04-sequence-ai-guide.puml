@@ -13,15 +13,15 @@ participant "ExplorationEventBus" as Bus <<Observer>>
 entity "AtlasDbContext / SQLite" as DB
 cloud "Google Gemini API\n(generativelanguage.googleapis.com)" as API
 
-Gezgin -> UI: Bağlam düğümü seçip soru sor
-UI -> App: ExplainAsync(nodeId, userQuestion, ct)
-App -> Repo: GetWithSourcesAsync(nodeId) + GetSourcesForNodeAsync(nodeId)
-Repo -> DB: Düğüm, ilişkiler ve doğrulanabilir kaynakları sorgula
-DB --> Repo: Düğüm + kaynak metaverisi
-Repo --> App: AiPromptContext (kaynak ve belirsizlik bağlamı)
+Gezgin -> UI: Bağlam düğümü seçip soru / takip sorusu sor\n(veya HypothesisCompareView -> Gemini ile Sentezle)
+UI -> App: ExplainWithHistoryAsync(nodeId, question, history, ct)\n[veya SynthesizeHypothesesAsync(leftId, rightId, ct)]
+App -> Repo: GetWithSourcesAsync(...) + GetSourcesForNodeAsync(...)
+Repo -> DB: Düğüm(ler), ilişkiler, kanıtlar ve kaynakları sorgula
+DB --> Repo: Bağlam + doğrulanabilir kaynak metaverisi
+Repo --> App: AiPromptContext (kaynak + belirsizlik + sohbet geçmişi)
 
 App -> Cache: GenerateAsync(context, ct)
-alt Önbellekte geçerli yanıt varsa (TTL <= 10 dk)
+alt Önbellekte aynı (düğüm + geçmiş turu + soru) yanıtı varsa (TTL <= 10 dk)
   Cache --> App: Önbellekteki AiGeneratorResult
 else Önbellekte yok
   Cache -> LogDec: GenerateAsync(context, ct)

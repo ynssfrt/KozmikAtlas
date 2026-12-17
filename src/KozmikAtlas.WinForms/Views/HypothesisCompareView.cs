@@ -2,6 +2,7 @@ using DevExpress.Utils;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
+using KozmikAtlas.Application.Abstractions;
 using KozmikAtlas.Application.DTOs;
 using KozmikAtlas.Application.Services;
 using KozmikAtlas.WinForms.Navigation;
@@ -12,11 +13,14 @@ namespace KozmikAtlas.WinForms.Views;
 public sealed class HypothesisCompareView : XtraUserControl
 {
     private readonly ExplorationService _explorationService;
+    private readonly IAiGuide _aiGuide;
+    private readonly ProgressService _progressService;
     private readonly INavigationHost _nav;
 
     private readonly PanelControl _topBar = new();
     private readonly LookUpEdit _lkpLeft = new();
     private readonly LookUpEdit _lkpRight = new();
+    private readonly SimpleButton _btnSynthesize = new();
     private readonly LabelControl _lblRelationBadge = new();
 
     private readonly GroupControl _grpLeft = new();
@@ -31,9 +35,15 @@ public sealed class HypothesisCompareView : XtraUserControl
     private List<HypItem> _allHypotheses = new();
     private HypothesisComparisonDto? _lastComparison;
 
-    public HypothesisCompareView(ExplorationService explorationService, INavigationHost nav)
+    public HypothesisCompareView(
+        ExplorationService explorationService,
+        IAiGuide aiGuide,
+        ProgressService progressService,
+        INavigationHost nav)
     {
         _explorationService = explorationService;
+        _aiGuide = aiGuide;
+        _progressService = progressService;
         _nav = nav;
         InitializeLayout();
         AtlasTheme.ThemeChanged += ApplyThemeColors;
@@ -74,7 +84,7 @@ public sealed class HypothesisCompareView : XtraUserControl
         {
             Text = "⇄ Karşılaştır",
             Location = new Point(784, 36),
-            Size = new Size(125, 28)
+            Size = new Size(115, 28)
         };
         btnCompare.Appearance.BackColor = Color.FromArgb(180, 83, 9);
         btnCompare.Appearance.ForeColor = Color.White;
@@ -83,7 +93,17 @@ public sealed class HypothesisCompareView : XtraUserControl
         btnCompare.Appearance.Options.UseForeColor = true;
         btnCompare.Click += async (_, _) => await CompareSelectedAsync();
 
-        _lblRelationBadge.Location = new Point(920, 41);
+        _btnSynthesize.Text = "✦ Gemini ile Sentezle";
+        _btnSynthesize.Location = new Point(906, 36);
+        _btnSynthesize.Size = new Size(165, 28);
+        _btnSynthesize.Appearance.BackColor = Color.FromArgb(67, 56, 202);
+        _btnSynthesize.Appearance.ForeColor = Color.White;
+        _btnSynthesize.Appearance.Font = AtlasTheme.BoldBodyFont;
+        _btnSynthesize.Appearance.Options.UseBackColor = true;
+        _btnSynthesize.Appearance.Options.UseForeColor = true;
+        _btnSynthesize.Click += async (_, _) => await SynthesizeWithGeminiAsync();
+
+        _lblRelationBadge.Location = new Point(784, 80);
         _lblRelationBadge.Appearance.Font = AtlasTheme.BoldBodyFont;
         _lblRelationBadge.Text = string.Empty;
 
@@ -91,8 +111,7 @@ public sealed class HypothesisCompareView : XtraUserControl
         var presetFlow = new FlowLayoutPanel
         {
             Location = new Point(10, 74),
-            Size = new Size(1120, 32),
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            Size = new Size(765, 32),
             WrapContents = false,
             BackColor = Color.Transparent
         };
@@ -100,14 +119,14 @@ public sealed class HypothesisCompareView : XtraUserControl
         lblPresets.Appearance.Font = AtlasTheme.CaptionFont;
         presetFlow.Controls.Add(lblPresets);
 
-        AddPresetButton(presetFlow, "Şişme vs Döngüsel Evren", "Şişme", "Döngüsel");
+        AddPresetButton(presetFlow, "Şişme vs Döngüsel", "Şişme", "Döngüsel");
         AddPresetButton(presetFlow, "Karanlık Madde vs MOND", "Karanlık Madde", "MOND");
-        AddPresetButton(presetFlow, "RNA Dünyası vs Hidrotermal Baca", "RNA Dünyası", "Hidrotermal");
-        AddPresetButton(presetFlow, "GNWT vs IIT (Bilinç)", "GNWT", "IIT");
+        AddPresetButton(presetFlow, "RNA vs Hidrotermal", "RNA Dünyası", "Hidrotermal");
+        AddPresetButton(presetFlow, "GNWT vs IIT", "GNWT", "IIT");
 
         _topBar.Controls.AddRange(new Control[]
         {
-            lblHeader, lblL, _lkpLeft, lblR, _lkpRight, btnCompare, _lblRelationBadge, presetFlow
+            lblHeader, lblL, _lkpLeft, lblR, _lkpRight, btnCompare, _btnSynthesize, _lblRelationBadge, presetFlow
         });
 
         var split = new TableLayoutPanel
@@ -245,6 +264,108 @@ public sealed class HypothesisCompareView : XtraUserControl
         RenderSide(_grpLeft, _scrollLeft, _gridLeftSources, _viewLeftSources, _lastComparison.Left);
         RenderSide(_grpRight, _scrollRight, _gridRightSources, _viewRightSources, _lastComparison.Right);
         _nav.ShowStatus($"'{_lastComparison.Left.Title}' ve '{_lastComparison.Right.Title}' karşılaştırıldı.");
+    }
+
+    private async Task SynthesizeWithGeminiAsync()
+    {
+        if (_lkpLeft.EditValue is not Guid leftId || _lkpRight.EditValue is not Guid rightId)
+            return;
+
+        _btnSynthesize.Enabled = false;
+        _btnSynthesize.Text = "⏳ Sentezleniyor...";
+        _nav.ShowStatus("Google Gemini iki hipotezi ve kanıtlarını sentezliyor...");
+
+        try
+        {
+            var answer = await _aiGuide.SynthesizeHypothesesAsync(leftId, rightId);
+            ShowSynthesisDialog(leftId, answer);
+        }
+        finally
+        {
+            _btnSynthesize.Enabled = true;
+            _btnSynthesize.Text = "✦ Gemini ile Sentezle";
+        }
+    }
+
+    private void ShowSynthesisDialog(Guid primaryHypothesisId, AiAnswer answer)
+    {
+        using var dlg = new XtraForm
+        {
+            Text = answer.IsSuccess
+                ? $"✦ Gemini Hipotez Sentezi ({answer.ModelName})"
+                : $"Gemini Sentez Bilgisi ({answer.ErrorCode})",
+            Size = new Size(760, 560),
+            StartPosition = FormStartPosition.CenterParent,
+            Padding = new Padding(14)
+        };
+
+        var memo = new MemoEdit
+        {
+            Dock = DockStyle.Fill,
+            Text = answer.IsSuccess
+                ? answer.Content
+                : $"[AI SERVİSİ BİLGİSİ — {answer.ErrorCode}]\r\n\r\n{answer.ErrorMessage}"
+        };
+        memo.Properties.ReadOnly = true;
+        memo.Properties.ScrollBars = ScrollBars.Vertical;
+        memo.Properties.Appearance.Font = new Font("Segoe UI", 10f);
+
+        var disclaimer = new LabelControl
+        {
+            Dock = DockStyle.Bottom,
+            AutoSizeMode = LabelAutoSizeMode.Vertical,
+            Padding = new Padding(8, 6, 8, 6),
+            Text = $"{answer.EpistemicDisclaimer} ({answer.ContextSources.Count} ortak/bağlı kaynak bağlama dahil edildi.)"
+        };
+        disclaimer.Appearance.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+        disclaimer.Appearance.ForeColor = AtlasTheme.WarningBannerFg;
+        disclaimer.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
+
+        var btnBar = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 40,
+            FlowDirection = FlowDirection.RightToLeft,
+            Padding = new Padding(0, 6, 0, 0)
+        };
+
+        var btnClose = new SimpleButton { Text = "Kapat", Size = new Size(88, 28) };
+        btnClose.Click += (_, _) => dlg.Close();
+        btnBar.Controls.Add(btnClose);
+
+        if (answer.IsSuccess)
+        {
+            var btnSave = new SimpleButton { Text = "✎ Günlüğe Kaydet", Size = new Size(145, 28), Margin = new Padding(6, 0, 0, 0) };
+            btnSave.Appearance.BackColor = Color.FromArgb(4, 120, 87);
+            btnSave.Appearance.ForeColor = Color.White;
+            btnSave.Appearance.Options.UseBackColor = true;
+            btnSave.Appearance.Options.UseForeColor = true;
+            btnSave.Click += async (_, _) =>
+            {
+                var title = _lastComparison is not null
+                    ? $"Gemini Sentezi: {_lastComparison.Left.Title} vs {_lastComparison.Right.Title}"
+                    : "Gemini Hipotez Sentezi";
+                var res = await _progressService.SaveJournalEntryAsync(null, primaryHypothesisId, title, answer.Content);
+                _nav.ShowStatus(res.Message, !res.IsSuccess);
+                if (res.IsSuccess)
+                    XtraMessageBox.Show("Sentez notu kişisel günlüğünüze kaydedildi.", "Kaydedildi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            };
+
+            var btnCopy = new SimpleButton { Text = "📋 Kopyala", Size = new Size(96, 28), Margin = new Padding(6, 0, 0, 0) };
+            btnCopy.Click += (_, _) =>
+            {
+                Clipboard.SetText(answer.Content);
+                _nav.ShowStatus("Hipotez sentezi panoya kopyalandı.");
+            };
+
+            btnBar.Controls.Add(btnSave);
+            btnBar.Controls.Add(btnCopy);
+        }
+
+        dlg.Controls.Add(memo);
+        dlg.Controls.Add(disclaimer);
+        dlg.Controls.Add(btnBar);
+        dlg.ShowDialog(FindForm());
     }
 
     private static void RenderSide(

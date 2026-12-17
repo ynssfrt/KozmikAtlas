@@ -11,8 +11,8 @@
 | FR-07 | `Bookmark`, `JournalEntry`, `PersonalTraceView`, `NodeDetailView` | `SqliteIntegrationTests.Progress_Bookmarks_And_Journal_Persist_Across_Service_Reloads` |
 | FR-08 | `ContentManagementView`, `NodeEditorDialog`, `RelationEditorDialog`, `KnowledgeManagementService` | `SqliteIntegrationTests.Crud_Validation_And_Source_Evidence_Linking_Work_EndToEnd` & `DomainAndOopTests.Encapsulation_Rejects_Invalid_Title_Summary_Url_SelfLink_And_EmptyPathPublish` |
 | FR-09 | `Source`, `EvidenceSource`, `SourceEditorDialog`, `ContentManagementView` | `SqliteIntegrationTests.Crud_Validation_And_Source_Evidence_Linking_Work_EndToEnd` |
-| FR-10 | `AiGuideView`, `AiSettingsDialog`, `AiGuideService`, `GeminiAiTextGenerator` | `AiGuideAndArchitectureTests.AiGuideService_Returns_Grounded_Answer_With_Sources_And_Disclaimer` & `GeminiGenerator_Handles_Missing_ApiKey_Gracefully_Without_Throwing` |
-| FR-11 | `HypothesisCompareView`, `ExplorationService.CompareHypothesesAsync` | `SqliteIntegrationTests.HypothesisComparison_Shows_Alternative_Pair_Evidences_And_Sources` |
+| FR-10 | `AiGuideView` (çok turlu sohbet), `AiSettingsDialog`, `AiGuideService`, `GeminiAiTextGenerator` | `AiGuideAndArchitectureTests` & `AiMultiTurnAndSynthesisTests` (çok turlu geçmiş, önbellek ayrımı, anahtarsız mod) |
+| FR-11 | `HypothesisCompareView` (kartlar + `✦ Gemini ile Sentezle`), `ExplorationService.CompareHypothesesAsync`, `AiGuideService.SynthesizeHypothesesAsync` | `SqliteIntegrationTests` & `AiMultiTurnAndSynthesisTests` |
 | FR-12 | `ReportSummaryView`, `ReportService.GetDiscoveryReportAsync` | `SqliteIntegrationTests.Progress_Bookmarks_And_Journal_Persist_Across_Service_Reloads` |
 | FR-13 | `AiGuideView` (doğrulanabilir kaynak tablosu + epistemik uyarı şeridi) | `AiGuideAndArchitectureTests.AiGuideService_Returns_Grounded_Answer_With_Sources_And_Disclaimer` |
 | FR-14 | `TimelineAndScaleView`, `CosmicTimelineAndScaleService`, `ContentPackageService` (JSON), `ReportExportService` (HTML) | `NextStageFeaturesTests` (Zaman/Ölçek, JSON paket içe/dışa aktarma, HTML rapor) |

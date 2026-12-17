@@ -44,7 +44,7 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
         _mapView = new AtlasMapView(_atlas.Exploration, this);
         _timelineScaleView = new TimelineAndScaleView(_atlas.TimelineAndScale, this);
         _routesView = new RoutesView(_atlas.Exploration, _atlas.Management, _atlas.Progress, this);
-        _compareView = new HypothesisCompareView(_atlas.Exploration, this);
+        _compareView = new HypothesisCompareView(_atlas.Exploration, _atlas.AiGuide, _atlas.Progress, this);
         _aiGuideView = new AiGuideView(_atlas.AiGuide, _atlas.AiGenerator, _atlas.Exploration, _atlas.Progress, _atlas.Settings, this);
         _personalTraceView = new PersonalTraceView(_atlas.Progress, _atlas.Exploration, this);
         _reportView = new ReportSummaryView(_atlas.Reports, _atlas.ReportExport, this);

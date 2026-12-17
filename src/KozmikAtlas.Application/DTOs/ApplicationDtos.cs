@@ -327,6 +327,11 @@ public sealed record AiConnectionTestResult(
     string ModelUsed,
     long ElapsedMilliseconds);
 
+public sealed record AiConversationTurn(
+    string Role, // "user" or "assistant"
+    string Text,
+    DateTime TimestampUtc);
+
 public sealed record AiPromptContext(
     string NodeTitle,
     string NodeTypeName,
@@ -336,7 +341,8 @@ public sealed record AiPromptContext(
     string DetailedContent,
     IReadOnlyList<SourceDto> Sources,
     IReadOnlyList<string> RelatedTitles,
-    string UserQuestion);
+    string UserQuestion,
+    IReadOnlyList<AiConversationTurn>? ConversationHistory = null);
 
 public sealed record AiGeneratorResult(
     bool IsSuccess,

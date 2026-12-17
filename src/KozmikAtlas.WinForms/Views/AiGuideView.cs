@@ -1,3 +1,4 @@
+using System.Text;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
@@ -24,22 +25,24 @@ public sealed class AiGuideView : XtraUserControl
     private readonly Panel _disclaimerBar = new();
     private readonly LookUpEdit _lkpNode = new();
     private readonly LabelControl _lblKeyStatus = new();
+    private readonly LabelControl _lblTurnBadge = new();
     private readonly MemoEdit _txtPrompt = new();
     private readonly SimpleButton _btnAsk = new();
     private readonly SimpleButton _btnCancel = new();
     private readonly SimpleButton _btnRetry = new();
+    private readonly SimpleButton _btnClearChat = new();
     private readonly SimpleButton _btnCopyAnswer = new();
     private readonly SimpleButton _btnSaveToJournal = new();
     private readonly LabelControl _lblProgressState = new();
-    private readonly MemoEdit _txtAnswer = new();
+    private readonly MemoEdit _txtTranscript = new();
     private readonly LabelControl _lblDisclaimer = new();
     private readonly GridControl _sourcesGrid = new();
     private readonly GridView _sourcesView = new();
 
+    private readonly Dictionary<Guid, List<AiConversationTurn>> _threadsByNode = new();
     private CancellationTokenSource? _activeCts;
     private string _lastQuestion = string.Empty;
-    private AiAnswer? _lastSuccessfulAnswer;
-    private Guid? _lastAnsweredNodeId;
+    private string _lastModelUsed = "Google Gemini";
 
     public AiGuideView(
         IAiGuide aiGuide,
@@ -72,25 +75,26 @@ public sealed class AiGuideView : XtraUserControl
             RowCount = 4
         };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 82));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 145));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 65));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 35));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 146));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 66));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 34));
 
         // 1. Context Selection & Gemini Status Bar
         _topPanel.Dock = DockStyle.Fill;
         _topPanel.Padding = new Padding(12);
 
-        var lblHeader = new LabelControl { Text = "Bağlamlı AI Keşif Rehberi (Google Gemini API)", Location = new Point(12, 8) };
+        var lblHeader = new LabelControl { Text = "Bağlamlı Çok Turlu AI Keşif Rehberi (Google Gemini API)", Location = new Point(12, 8) };
         lblHeader.Appearance.Font = AtlasTheme.SectionFont;
 
         var lblNode = new LabelControl { Text = "Bağlam Düğümü:", Location = new Point(12, 42) };
         _lkpNode.Location = new Point(115, 38);
-        _lkpNode.Size = new Size(440, 26);
+        _lkpNode.Size = new Size(430, 26);
         _lkpNode.Properties.DisplayMember = "Display";
         _lkpNode.Properties.ValueMember = "Id";
         _lkpNode.Properties.ShowHeader = false;
+        _lkpNode.EditValueChanged += (_, _) => RenderCurrentNodeThread();
 
-        _lblKeyStatus.Location = new Point(570, 42);
+        _lblKeyStatus.Location = new Point(558, 42);
         _lblKeyStatus.Appearance.Font = AtlasTheme.BoldBodyFont;
 
         var btnSettings = new SimpleButton
@@ -112,16 +116,18 @@ public sealed class AiGuideView : XtraUserControl
         var chipsFlow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 32, WrapContents = false, BackColor = Color.Transparent };
         AddQuickPromptChip(chipsFlow, "Sade dille açıkla", "Bu konuyu lise/üniversite başlangıç düzeyinde sade bir dille açıklar mısın?");
         AddQuickPromptChip(chipsFlow, "Bilinenler vs Belirsizlikler", "Bu konuda kesinleşmiş bilimsel bulgularla hâlâ tartışmalı/belirsiz noktaları netçe ayırır mısın?");
-        AddQuickPromptChip(chipsFlow, "3 Takip Sorusu Üret", "Bu düğümün ardından keşif yolculuğumda sorabileceğim 3 derin takip sorusu önerir misin?");
+        AddQuickPromptChip(chipsFlow, "3 Takip Sorusu", "Bu düğümün ardından keşif yolculuğumda sorabileceğim 3 derin takip sorusu önerir misin?");
+        AddQuickPromptChip(chipsFlow, "Önceki Yanıtı Sadeleştir", "Az önceki açıklamanı günlük hayattan bir benzetmeyle daha da basitleştirebilir misin?");
+        AddQuickPromptChip(chipsFlow, "Karşıt Görüş Nedir?", "Bu konudaki en güçlü bilimsel eleştiri veya alternatif yaklaşım nedir?");
 
         _txtPrompt.Dock = DockStyle.Fill;
-        _txtPrompt.Properties.NullValuePrompt = "Seçili bilgi düğümü hakkında Gemini rehberine sorunuzu yazın...";
+        _txtPrompt.Properties.NullValuePrompt = "Seçili bilgi düğümü hakkında Gemini rehberine sorunuzu veya takip sorunuzu yazın...";
         _txtPrompt.Text = "Bu konuyu sade bir dille açıkla; bildiklerimizle henüz bilmediklerimizi ayır ve 3 takip sorusu öner.";
 
         var actionBar = new Panel { Dock = DockStyle.Bottom, Height = 38, BackColor = Color.Transparent };
-        _btnAsk.Text = "✦ Gemini Rehberine Sor";
+        _btnAsk.Text = "✦ Gemini'ye Gönder";
         _btnAsk.Location = new Point(0, 6);
-        _btnAsk.Size = new Size(185, 28);
+        _btnAsk.Size = new Size(165, 28);
         _btnAsk.Appearance.BackColor = Color.FromArgb(67, 56, 202);
         _btnAsk.Appearance.ForeColor = Color.White;
         _btnAsk.Appearance.Font = AtlasTheme.BoldBodyFont;
@@ -130,20 +136,20 @@ public sealed class AiGuideView : XtraUserControl
         _btnAsk.Click += async (_, _) => await AskAsync(_txtPrompt.Text);
 
         _btnCancel.Text = "İptal Et";
-        _btnCancel.Location = new Point(195, 6);
-        _btnCancel.Size = new Size(86, 28);
+        _btnCancel.Location = new Point(173, 6);
+        _btnCancel.Size = new Size(82, 28);
         _btnCancel.Enabled = false;
         _btnCancel.Click += (_, _) => _activeCts?.Cancel();
 
         _btnRetry.Text = "Yeniden Dene";
-        _btnRetry.Location = new Point(289, 6);
-        _btnRetry.Size = new Size(110, 28);
+        _btnRetry.Location = new Point(263, 6);
+        _btnRetry.Size = new Size(106, 28);
         _btnRetry.Enabled = false;
         _btnRetry.Click += async (_, _) => await AskAsync(_lastQuestion);
 
-        _lblProgressState.Location = new Point(412, 12);
+        _lblProgressState.Location = new Point(382, 12);
         _lblProgressState.Appearance.Font = AtlasTheme.CaptionFont;
-        _lblProgressState.Text = "Hazır. İstek yalnızca seçili düğümün açıklaması ve kayıtlı kaynak metaverisiyle gönderilir.";
+        _lblProgressState.Text = "Hazır. Sohbet geçmişi seçili düğümle birlikte bağlam olarak korunur.";
 
         actionBar.Controls.AddRange(new Control[] { _btnAsk, _btnCancel, _btnRetry, _lblProgressState });
 
@@ -151,46 +157,58 @@ public sealed class AiGuideView : XtraUserControl
         _promptPanel.Controls.Add(actionBar);
         _promptPanel.Controls.Add(chipsFlow);
 
-        // 3. Answer Display + Copy/Save-to-Journal + Epistemic Disclaimer
-        var answerGroup = new GroupControl { Text = "AI Rehberi Yanıtı", Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8) };
+        // 3. Multi-Turn Conversation Transcript + Tools + Epistemic Disclaimer
+        var answerGroup = new GroupControl { Text = "Çok Turlu AI Keşif Sohbeti", Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8) };
 
-        var answerTools = new FlowLayoutPanel
+        var answerTools = new Panel { Dock = DockStyle.Top, Height = 36, Padding = new Padding(8, 4, 8, 4), BackColor = Color.Transparent };
+        _lblTurnBadge.Location = new Point(8, 9);
+        _lblTurnBadge.Appearance.Font = AtlasTheme.BoldBodyFont;
+        _lblTurnBadge.Text = "Sohbet Turu: 0";
+
+        var toolsRight = new FlowLayoutPanel
         {
-            Dock = DockStyle.Top,
-            Height = 34,
+            Dock = DockStyle.Right,
+            Width = 490,
             FlowDirection = FlowDirection.RightToLeft,
-            Padding = new Padding(6, 3, 6, 3),
+            WrapContents = false,
             BackColor = Color.Transparent
         };
 
-        _btnSaveToJournal.Text = "✎ Günlüğe Not Olarak Kaydet";
-        _btnSaveToJournal.Size = new Size(195, 26);
+        _btnSaveToJournal.Text = "✎ Sohbeti Günlüğe Kaydet";
+        _btnSaveToJournal.Size = new Size(185, 26);
         _btnSaveToJournal.Enabled = false;
         _btnSaveToJournal.Appearance.BackColor = Color.FromArgb(4, 120, 87);
         _btnSaveToJournal.Appearance.ForeColor = Color.White;
         _btnSaveToJournal.Appearance.Options.UseBackColor = true;
         _btnSaveToJournal.Appearance.Options.UseForeColor = true;
-        _btnSaveToJournal.Click += async (_, _) => await SaveAnswerToJournalAsync();
+        _btnSaveToJournal.Click += async (_, _) => await SaveConversationToJournalAsync();
 
-        _btnCopyAnswer.Text = "📋 Yanıtı Kopyala";
-        _btnCopyAnswer.Size = new Size(130, 26);
+        _btnCopyAnswer.Text = "📋 Kopyala";
+        _btnCopyAnswer.Size = new Size(98, 26);
         _btnCopyAnswer.Enabled = false;
         _btnCopyAnswer.Margin = new Padding(6, 0, 0, 0);
         _btnCopyAnswer.Click += (_, _) =>
         {
-            if (!string.IsNullOrWhiteSpace(_txtAnswer.Text))
+            if (!string.IsNullOrWhiteSpace(_txtTranscript.Text))
             {
-                Clipboard.SetText(_txtAnswer.Text);
-                _nav.ShowStatus("AI yanıtı panoya kopyalandı.");
+                Clipboard.SetText(_txtTranscript.Text);
+                _nav.ShowStatus("AI sohbet dökümü panoya kopyalandı.");
             }
         };
 
-        answerTools.Controls.AddRange(new Control[] { _btnSaveToJournal, _btnCopyAnswer });
+        _btnClearChat.Text = "Sohbeti Temizle";
+        _btnClearChat.Size = new Size(118, 26);
+        _btnClearChat.Enabled = false;
+        _btnClearChat.Margin = new Padding(6, 0, 0, 0);
+        _btnClearChat.Click += (_, _) => ClearCurrentNodeThread();
 
-        _txtAnswer.Dock = DockStyle.Fill;
-        _txtAnswer.Properties.ReadOnly = true;
-        _txtAnswer.Properties.ScrollBars = ScrollBars.Vertical;
-        _txtAnswer.Properties.Appearance.Font = new Font("Segoe UI", 10.25f);
+        toolsRight.Controls.AddRange(new Control[] { _btnSaveToJournal, _btnCopyAnswer, _btnClearChat });
+        answerTools.Controls.AddRange(new Control[] { toolsRight, _lblTurnBadge });
+
+        _txtTranscript.Dock = DockStyle.Fill;
+        _txtTranscript.Properties.ReadOnly = true;
+        _txtTranscript.Properties.ScrollBars = ScrollBars.Vertical;
+        _txtTranscript.Properties.Appearance.Font = new Font("Segoe UI", 10f);
 
         _disclaimerBar.Dock = DockStyle.Bottom;
         _disclaimerBar.Height = 30;
@@ -200,7 +218,7 @@ public sealed class AiGuideView : XtraUserControl
         _lblDisclaimer.Text = AiGuideService.DefaultEpistemicDisclaimer;
         _disclaimerBar.Controls.Add(_lblDisclaimer);
 
-        answerGroup.Controls.Add(_txtAnswer);
+        answerGroup.Controls.Add(_txtTranscript);
         answerGroup.Controls.Add(answerTools);
         answerGroup.Controls.Add(_disclaimerBar);
 
@@ -234,13 +252,14 @@ public sealed class AiGuideView : XtraUserControl
         _promptPanel.Appearance.BackColor = AtlasTheme.CardBg;
         _promptPanel.Appearance.Options.UseBackColor = true;
         _lblProgressState.Appearance.ForeColor = AtlasTheme.TextMuted;
+        _lblTurnBadge.Appearance.ForeColor = AtlasTheme.TealAccent;
         _disclaimerBar.BackColor = AtlasTheme.WarningBannerBg;
         _lblDisclaimer.Appearance.ForeColor = AtlasTheme.WarningBannerFg;
     }
 
     private void AddQuickPromptChip(FlowLayoutPanel panel, string label, string promptText)
     {
-        var btn = new SimpleButton { Text = label, Size = new Size(Math.Max(120, label.Length * 8 + 16), 26), Margin = new Padding(0, 0, 6, 0) };
+        var btn = new SimpleButton { Text = label, Size = new Size(Math.Max(110, label.Length * 7 + 20), 26), Margin = new Padding(0, 0, 6, 0) };
         btn.Click += (_, _) => _txtPrompt.Text = promptText;
         panel.Controls.Add(btn);
     }
@@ -256,7 +275,63 @@ public sealed class AiGuideView : XtraUserControl
         else if (_lkpNode.EditValue is null && items.Count > 0)
             _lkpNode.EditValue = items[0].Id;
 
+        RenderCurrentNodeThread();
         await RefreshKeyStatusAsync();
+    }
+
+    private List<AiConversationTurn> GetThreadFor(Guid nodeId)
+    {
+        if (!_threadsByNode.TryGetValue(nodeId, out var list))
+            _threadsByNode[nodeId] = list = new List<AiConversationTurn>();
+        return list;
+    }
+
+    private void RenderCurrentNodeThread(string? pendingNotice = null)
+    {
+        if (_lkpNode.EditValue is not Guid nodeId)
+            return;
+
+        var thread = GetThreadFor(nodeId);
+        var turnCount = thread.Count / 2;
+        _lblTurnBadge.Text = $"Sohbet Turu: {turnCount}";
+        _btnClearChat.Enabled = thread.Count > 0;
+        _btnCopyAnswer.Enabled = thread.Count > 0;
+        _btnSaveToJournal.Enabled = thread.Count > 0;
+
+        if (thread.Count == 0 && string.IsNullOrWhiteSpace(pendingNotice))
+        {
+            _txtTranscript.Text = "Bu düğüm için henüz bir sohbet başlamadı. Yukarıdan hazır bir soru seçip veya kendi sorunuzu yazıp Gemini rehberiyle çok turlu keşfe başlayabilirsiniz.";
+            return;
+        }
+
+        var sb = new StringBuilder();
+        foreach (var turn in thread)
+        {
+            var isUser = string.Equals(turn.Role, "user", StringComparison.OrdinalIgnoreCase);
+            var label = isUser ? "SEN" : "✦ GEMİNİ KEŞİF REHBERİ";
+            sb.AppendLine($"━━━ [{label} • {turn.TimestampUtc.ToLocalTime():HH:mm}] ━━━");
+            sb.AppendLine(turn.Text);
+            sb.AppendLine();
+        }
+
+        if (!string.IsNullOrWhiteSpace(pendingNotice))
+        {
+            sb.AppendLine(pendingNotice);
+        }
+
+        _txtTranscript.Text = sb.ToString().TrimEnd();
+        _txtTranscript.SelectionStart = _txtTranscript.Text.Length;
+        _txtTranscript.ScrollToCaret();
+    }
+
+    private void ClearCurrentNodeThread()
+    {
+        if (_lkpNode.EditValue is not Guid nodeId)
+            return;
+
+        _threadsByNode.Remove(nodeId);
+        RenderCurrentNodeThread();
+        _nav.ShowStatus("Seçili düğümün sohbet geçmişi temizlendi.");
     }
 
     private async Task RefreshKeyStatusAsync()
@@ -269,7 +344,7 @@ public sealed class AiGuideView : XtraUserControl
         }
         else
         {
-            _lblKeyStatus.Text = "○ API Anahtarı Yapılandırılmadı (Yerel Ayar Gerekli)";
+            _lblKeyStatus.Text = "○ API Anahtarı Yapılandırılmadı";
             _lblKeyStatus.Appearance.ForeColor = AtlasTheme.HypothesisColor;
         }
     }
@@ -298,18 +373,19 @@ public sealed class AiGuideView : XtraUserControl
         _activeCts?.Dispose();
         _activeCts = new CancellationTokenSource();
 
+        var thread = GetThreadFor(nodeId);
+        var historySnapshot = thread.ToList();
+
         _btnAsk.Enabled = false;
         _btnCancel.Enabled = true;
         _btnRetry.Enabled = false;
-        _btnCopyAnswer.Enabled = false;
-        _btnSaveToJournal.Enabled = false;
         _lblProgressState.Text = "⏳ Google Gemini yanıtı bekleniyor... (İptal edebilirsiniz)";
         _lblProgressState.Appearance.ForeColor = AtlasTheme.QuestionColor;
-        _txtAnswer.Text = "Bağlam paketi ve kayıtlı bilimsel kaynaklar hazırlanıyor, Gemini servisinden yanıt bekleniyor...";
+        RenderCurrentNodeThread($"⏳ Sorunuz gönderildi: \"{question.Trim()}\"\r\nGemini bağlamı ve sohbet geçmişini değerlendiriyor...");
 
         try
         {
-            var answer = await _aiGuide.ExplainAsync(nodeId, question, _activeCts.Token);
+            var answer = await _aiGuide.ExplainWithHistoryAsync(nodeId, question, historySnapshot, _activeCts.Token);
             _lblDisclaimer.Text = answer.EpistemicDisclaimer;
 
             _sourcesGrid.DataSource = answer.ContextSources.Select(s => new AiSourceRow(
@@ -319,19 +395,19 @@ public sealed class AiGuideView : XtraUserControl
 
             if (answer.IsSuccess)
             {
-                _lastSuccessfulAnswer = answer;
-                _lastAnsweredNodeId = nodeId;
-                _txtAnswer.Text = answer.Content;
-                _lblProgressState.Text = $"✓ Yanıt alındı • Sağlayıcı: {answer.ProviderName} ({answer.ModelName})";
+                _lastModelUsed = answer.ModelName;
+                thread.Add(new AiConversationTurn("user", question.Trim(), DateTime.UtcNow));
+                thread.Add(new AiConversationTurn("assistant", answer.Content, DateTime.UtcNow));
+                RenderCurrentNodeThread();
+
+                _txtPrompt.Text = string.Empty;
+                _lblProgressState.Text = $"✓ Yanıt alındı • {answer.ProviderName} ({answer.ModelName}) • Tur: {thread.Count / 2}";
                 _lblProgressState.Appearance.ForeColor = AtlasTheme.EvidenceColor;
-                _btnCopyAnswer.Enabled = true;
-                _btnSaveToJournal.Enabled = true;
-                _nav.ShowStatus($"AI rehberi yanıtı oluşturuldu ({answer.ModelName}).");
+                _nav.ShowStatus($"AI sohbet yanıtı eklendi ({answer.ModelName}).");
             }
             else
             {
-                _lastSuccessfulAnswer = null;
-                _txtAnswer.Text = $"[AI SERVİSİ BİLGİSİ — {answer.ErrorCode}]\r\n\r\n{answer.ErrorMessage}";
+                RenderCurrentNodeThread($"[AI SERVİSİ BİLGİSİ — {answer.ErrorCode}]\r\n{answer.ErrorMessage}");
                 _lblProgressState.Text = $"⚠ {answer.ErrorCode}: Temel keşif akışları kullanılabilir kalır.";
                 _lblProgressState.Appearance.ForeColor = AtlasTheme.HypothesisColor;
                 _btnRetry.Enabled = true;
@@ -345,18 +421,21 @@ public sealed class AiGuideView : XtraUserControl
         }
     }
 
-    private async Task SaveAnswerToJournalAsync()
+    private async Task SaveConversationToJournalAsync()
     {
-        if (_lastSuccessfulAnswer is null || !_lastAnsweredNodeId.HasValue)
+        if (_lkpNode.EditValue is not Guid nodeId)
             return;
 
-        var title = $"AI Rehberi Notu ({_lastSuccessfulAnswer.ModelName})";
-        var body = $"Soru: {_lastQuestion}\r\n\r\n{_lastSuccessfulAnswer.Content}";
-        var res = await _progressService.SaveJournalEntryAsync(null, _lastAnsweredNodeId, title, body);
+        var thread = GetThreadFor(nodeId);
+        if (thread.Count == 0)
+            return;
+
+        var title = $"AI Sohbet Özeti ({_lastModelUsed}, {thread.Count / 2} tur)";
+        var res = await _progressService.SaveJournalEntryAsync(null, nodeId, title, _txtTranscript.Text);
         _nav.ShowStatus(res.Message, !res.IsSuccess);
         if (res.IsSuccess)
         {
-            XtraMessageBox.Show("AI yanıtı kişisel keşif günlüğünüze kaydedildi.", "Günlüğe Kaydedildi",
+            XtraMessageBox.Show("Çok turlu AI sohbeti kişisel keşif günlüğünüze kaydedildi.", "Günlüğe Kaydedildi",
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
     }

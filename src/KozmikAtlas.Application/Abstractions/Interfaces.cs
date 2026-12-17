@@ -64,6 +64,17 @@ public interface IAiGuide
         Guid nodeId,
         string userQuestion,
         CancellationToken cancellationToken = default);
+
+    Task<AiAnswer> ExplainWithHistoryAsync(
+        Guid nodeId,
+        string userQuestion,
+        IReadOnlyList<AiConversationTurn> conversationHistory,
+        CancellationToken cancellationToken = default);
+
+    Task<AiAnswer> SynthesizeHypothesesAsync(
+        Guid leftHypothesisId,
+        Guid rightHypothesisId,
+        CancellationToken cancellationToken = default);
 }
 
 public interface IAiTextGenerator
