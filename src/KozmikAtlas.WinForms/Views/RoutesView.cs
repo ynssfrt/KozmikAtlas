@@ -59,52 +59,51 @@ public sealed class RoutesView : XtraUserControl
         Dock = DockStyle.Fill;
         Padding = new Padding(14);
 
-        // Top Generator Panel (Strategy + Builder Pattern UI)
+        // Top Generator Panel (responsive 2-row FlowLayout — zero clipping at any DPI!)
         var genPanel = new GroupControl
         {
-            Text = "Strateji Tabanlı Keşif Rotası Üret veya Özel Rota Oluştur (Strategy + Builder)",
+            Text = "Keşif Rotası Üret veya Özel Rota Oluştur (Strategy + Builder)",
             Dock = DockStyle.Top,
-            Height = 114,
-            Padding = new Padding(10)
+            Height = 112,
+            Padding = new Padding(8, 6, 8, 6)
         };
 
-        var lblStrat = new LabelControl { Text = "Strateji:", Location = new Point(12, 34) };
-        _cmbStrategy.Location = new Point(68, 30);
-        _cmbStrategy.Size = new Size(205, 26);
+        var genRow1 = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 36, WrapContents = false, BackColor = Color.Transparent };
+        var lblStrat = new LabelControl { Text = "Strateji:", Margin = new Padding(2, 7, 4, 0) };
+        _cmbStrategy.Size = new Size(195, 26);
+        _cmbStrategy.Margin = new Padding(0, 2, 10, 0);
         _cmbStrategy.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
 
-        var lblDom = new LabelControl { Text = "Alan:", Location = new Point(284, 34) };
-        _cmbDomain.Location = new Point(320, 30);
-        _cmbDomain.Size = new Size(150, 26);
+        var lblDom = new LabelControl { Text = "Alan:", Margin = new Padding(0, 7, 4, 0) };
+        _cmbDomain.Size = new Size(145, 26);
+        _cmbDomain.Margin = new Padding(0, 2, 10, 0);
         _cmbDomain.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
         _cmbDomain.Properties.Items.AddRange(new object[] { "Tüm Alanlar", "Evren", "Yaşam", "Bilinç", "İnsanlığın Geleceği" });
         _cmbDomain.SelectedIndex = 0;
 
-        var lblDiff = new LabelControl { Text = "En Fazla Zorluk:", Location = new Point(480, 34) };
-        _cmbDifficulty.Location = new Point(575, 30);
-        _cmbDifficulty.Size = new Size(110, 26);
+        var lblDiff = new LabelControl { Text = "Zorluk:", Margin = new Padding(0, 7, 4, 0) };
+        _cmbDifficulty.Size = new Size(105, 26);
+        _cmbDifficulty.Margin = new Padding(0, 2, 10, 0);
         _cmbDifficulty.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
         _cmbDifficulty.Properties.Items.AddRange(new object[] { "Tümü", "Başlangıç", "Orta", "İleri" });
         _cmbDifficulty.SelectedIndex = 0;
 
-        var lblSteps = new LabelControl { Text = "Adım:", Location = new Point(695, 34) };
-        _spnSteps.Location = new Point(736, 30);
-        _spnSteps.Size = new Size(60, 26);
+        var lblSteps = new LabelControl { Text = "Adım:", Margin = new Padding(0, 7, 4, 0) };
+        _spnSteps.Size = new Size(58, 26);
+        _spnSteps.Margin = new Padding(0, 2, 0, 0);
         _spnSteps.Properties.MinValue = 2;
         _spnSteps.Properties.MaxValue = 10;
         _spnSteps.Properties.IsFloatValue = false;
         _spnSteps.Value = 5;
 
-        _txtCustomTitle.Location = new Point(12, 68);
-        _txtCustomTitle.Size = new Size(458, 26);
+        genRow1.Controls.AddRange(new Control[] { lblStrat, _cmbStrategy, lblDom, _cmbDomain, lblDiff, _cmbDifficulty, lblSteps, _spnSteps });
+
+        var genRow2 = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 36, WrapContents = false, BackColor = Color.Transparent };
+        _txtCustomTitle.Size = new Size(320, 26);
+        _txtCustomTitle.Margin = new Padding(2, 3, 8, 0);
         _txtCustomTitle.Properties.NullValuePrompt = "İsteğe bağlı özel rota başlığı...";
 
-        var btnGenerate = new SimpleButton
-        {
-            Text = "Taslak Rota Üret",
-            Location = new Point(480, 66),
-            Size = new Size(135, 28)
-        };
+        var btnGenerate = new SimpleButton { Text = "Taslak Üret", Size = new Size(105, 27), Margin = new Padding(0, 2, 6, 0) };
         btnGenerate.Appearance.BackColor = Color.FromArgb(13, 122, 122);
         btnGenerate.Appearance.ForeColor = Color.White;
         btnGenerate.Appearance.Font = AtlasTheme.BoldBodyFont;
@@ -113,8 +112,8 @@ public sealed class RoutesView : XtraUserControl
         btnGenerate.Click += async (_, _) => await GenerateDraftAsync();
 
         _btnSaveDraft.Text = "Taslağı Kaydet";
-        _btnSaveDraft.Location = new Point(623, 66);
-        _btnSaveDraft.Size = new Size(118, 28);
+        _btnSaveDraft.Size = new Size(112, 27);
+        _btnSaveDraft.Margin = new Padding(0, 2, 6, 0);
         _btnSaveDraft.Enabled = false;
         _btnSaveDraft.Appearance.BackColor = Color.FromArgb(15, 30, 54);
         _btnSaveDraft.Appearance.ForeColor = Color.White;
@@ -122,12 +121,7 @@ public sealed class RoutesView : XtraUserControl
         _btnSaveDraft.Appearance.Options.UseForeColor = true;
         _btnSaveDraft.Click += async (_, _) => await SaveCurrentDraftAsync();
 
-        var btnCreateCustom = new SimpleButton
-        {
-            Text = "+ Özel Rota Oluştur",
-            Location = new Point(749, 66),
-            Size = new Size(150, 28)
-        };
+        var btnCreateCustom = new SimpleButton { Text = "+ Özel Rota", Size = new Size(112, 27), Margin = new Padding(0, 2, 6, 0) };
         btnCreateCustom.Appearance.BackColor = Color.FromArgb(4, 120, 87);
         btnCreateCustom.Appearance.ForeColor = Color.White;
         btnCreateCustom.Appearance.Font = AtlasTheme.BoldBodyFont;
@@ -135,9 +129,9 @@ public sealed class RoutesView : XtraUserControl
         btnCreateCustom.Appearance.Options.UseForeColor = true;
         btnCreateCustom.Click += async (_, _) => await CreateOrEditCustomPathAsync(null);
 
-        _btnEditSelected.Text = "✎ Rotayı Düzenle";
-        _btnEditSelected.Location = new Point(907, 66);
-        _btnEditSelected.Size = new Size(135, 28);
+        _btnEditSelected.Text = "✎ Düzenle";
+        _btnEditSelected.Size = new Size(98, 27);
+        _btnEditSelected.Margin = new Padding(0, 2, 0, 0);
         _btnEditSelected.Enabled = false;
         _btnEditSelected.Click += async (_, _) =>
         {
@@ -145,11 +139,10 @@ public sealed class RoutesView : XtraUserControl
                 await CreateOrEditCustomPathAsync(_currentDetail);
         };
 
-        genPanel.Controls.AddRange(new Control[]
-        {
-            lblStrat, _cmbStrategy, lblDom, _cmbDomain, lblDiff, _cmbDifficulty,
-            lblSteps, _spnSteps, _txtCustomTitle, btnGenerate, _btnSaveDraft, btnCreateCustom, _btnEditSelected
-        });
+        genRow2.Controls.AddRange(new Control[] { _txtCustomTitle, btnGenerate, _btnSaveDraft, btnCreateCustom, _btnEditSelected });
+
+        genPanel.Controls.Add(genRow2);
+        genPanel.Controls.Add(genRow1);
 
         // Main Split: Saved/Ready Paths (Left) + Selected Path Steps (Right)
         var split = new SplitContainerControl

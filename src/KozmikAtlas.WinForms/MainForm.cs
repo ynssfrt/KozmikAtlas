@@ -1,3 +1,4 @@
+using DevExpress.Utils.Animation;
 using DevExpress.XtraBars.Navigation;
 using DevExpress.XtraEditors;
 using KozmikAtlas.Application.Events;
@@ -13,6 +14,7 @@ namespace KozmikAtlas.WinForms;
 public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
 {
     private readonly IAtlasFacade _atlas;
+    private readonly TransitionManager _transitionManager = new();
 
     private readonly Panel _topBar = new();
     private readonly Panel _statusBar = new();
@@ -34,6 +36,9 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
     private readonly ReportSummaryView _reportView;
     private readonly ContentManagementView _contentMgmtView;
 
+    private Control? _activeView;
+    private Control? _previousView;
+
     public MainForm(IAtlasFacade atlas)
     {
         _atlas = atlas;
@@ -51,12 +56,32 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
         _contentMgmtView = new ContentManagementView(_atlas.Exploration, _atlas.Management, _atlas.ContentPackages, this);
 
         InitializeShell();
+        ConfigureTransitions();
+
         AtlasTheme.ThemeChanged += ApplyShellTheme;
         _atlas.Events.Subscribe(this);
-        FormClosed += (_, _) => _atlas.Events.Unsubscribe(this);
+        FormClosed += (_, _) =>
+        {
+            AtlasTheme.ThemeChanged -= ApplyShellTheme;
+            _atlas.Events.Unsubscribe(this);
+            _transitionManager.Dispose();
+        };
 
         ApplyShellTheme();
         Shown += async (_, _) => await OpenDashboardAsync();
+    }
+
+    private void ConfigureTransitions()
+    {
+        var transition = new Transition
+        {
+            Control = _contentHost,
+            TransitionType = new FadeTransition
+            {
+                Parameters = { FrameCount = 12, FrameInterval = 12000 }
+            }
+        };
+        _transitionManager.Transitions.Add(transition);
     }
 
     public void OnEvent(ExplorationEvent explorationEvent)
@@ -79,18 +104,20 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
 
-        // Top Bar
+        // Clean Top Bar
         _topBar.Dock = DockStyle.Top;
-        _topBar.Height = 58;
-        _topBar.Padding = new Padding(16, 10, 16, 10);
+        _topBar.Height = 56;
+        _topBar.Padding = new Padding(16, 10, 14, 10);
 
         var lblBrand = new LabelControl
         {
             Text = "✦ KOZMİK ATLAS",
-            Location = new Point(16, 15)
+            Location = new Point(16, 15),
+            Cursor = Cursors.Hand
         };
         lblBrand.Appearance.Font = new Font("Segoe UI", 13.5f, FontStyle.Bold);
         lblBrand.Appearance.ForeColor = Color.White;
+        lblBrand.Click += async (_, _) => await OpenDashboardAsync();
 
         var lblSubtitle = new LabelControl
         {
@@ -103,32 +130,23 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
         var topRight = new FlowLayoutPanel
         {
             Dock = DockStyle.Right,
-            Width = 600,
+            Width = 680,
             FlowDirection = FlowDirection.RightToLeft,
             WrapContents = false,
-            Padding = new Padding(0, 5, 6, 0),
+            Padding = new Padding(0, 4, 4, 0),
             BackColor = Color.Transparent
         };
 
-        var btnAiSettings = new SimpleButton
-        {
-            Text = "⚙ Gemini Ayarları",
-            Size = new Size(148, 28),
-            Margin = new Padding(8, 0, 0, 0)
-        };
-        btnAiSettings.Appearance.BackColor = Color.FromArgb(13, 122, 122);
-        btnAiSettings.Appearance.ForeColor = Color.White;
-        btnAiSettings.Appearance.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
-        btnAiSettings.Appearance.Options.UseBackColor = true;
-        btnAiSettings.Appearance.Options.UseForeColor = true;
-        btnAiSettings.Click += (_, _) =>
+        var btnBackupProfile = CreateHeaderButton("💾 Yedek & Profil", 132, Color.FromArgb(30, 46, 76), async () => await OpenBackupAndProfileDialogAsync());
+        var btnAiSettings = CreateHeaderButton("⚙ Gemini AI", 118, Color.FromArgb(13, 122, 122), () =>
         {
             using var dlg = new AiSettingsDialog(_atlas.Settings, _atlas.AiGenerator);
             if (dlg.ShowDialog(this) == DialogResult.OK)
                 ShowStatus("Google Gemini API ayarları yerel klasöre kaydedildi.");
-        };
+            return Task.CompletedTask;
+        });
 
-        _btnThemeToggle.Size = new Size(125, 28);
+        _btnThemeToggle.Size = new Size(114, 28);
         _btnThemeToggle.Margin = new Padding(8, 0, 0, 0);
         _btnThemeToggle.Appearance.BackColor = Color.FromArgb(40, 58, 92);
         _btnThemeToggle.Appearance.ForeColor = Color.White;
@@ -137,9 +155,9 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
         _btnThemeToggle.Appearance.Options.UseForeColor = true;
         _btnThemeToggle.Click += async (_, _) => await ToggleThemeAsync();
 
-        _txtQuickSearch.Size = new Size(260, 26);
+        _txtQuickSearch.Size = new Size(255, 26);
         _txtQuickSearch.Margin = new Padding(0, 1, 0, 0);
-        _txtQuickSearch.Properties.NullValuePrompt = "Hızlı arama (Enter)...";
+        _txtQuickSearch.Properties.NullValuePrompt = "Hızlı arama (Ctrl+K)...";
         _txtQuickSearch.KeyDown += async (_, e) =>
         {
             if (e.KeyCode == Keys.Enter)
@@ -149,49 +167,41 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
             }
         };
 
-        topRight.Controls.AddRange(new Control[] { btnAiSettings, _btnThemeToggle, _txtQuickSearch });
+        topRight.Controls.AddRange(new Control[] { btnBackupProfile, btnAiSettings, _btnThemeToggle, _txtQuickSearch });
         _topBar.Controls.AddRange(new Control[] { topRight, lblBrand, lblSubtitle });
 
-        // Left Sidebar (DevExpress AccordionControl)
+        // Streamlined Left Sidebar (3 clean groups, zero dead-end entries!)
         _sidebar.Dock = DockStyle.Left;
-        _sidebar.Width = 235;
+        _sidebar.Width = 228;
         _sidebar.ScrollBarMode = ScrollBarMode.Auto;
         _sidebar.AllowItemSelection = true;
 
-        var grpExplore = CreateNavGroup("KEŞİF");
-        AddNavItem(grpExplore, "Keşif Ana Ekranı", async () => await OpenDashboardAsync());
-        AddNavItem(grpExplore, "Arama ve Filtreleme", async () => await OpenSearchAsync());
-        AddNavItem(grpExplore, "2B Bilgi Haritası", async () => await OpenMapAsync(DomainKind.Evren));
-        AddNavItem(grpExplore, "Zaman Çizelgesi & Ölçek", async () => await OpenTimelineAndScaleAsync());
-        AddNavItem(grpExplore, "Düğüm Ayrıntısı", async () =>
-        {
-            ShowView(_nodeDetailView);
-            await Task.CompletedTask;
-        });
+        var grpExplore = CreateNavGroup("KEŞFET");
+        AddNavItem(grpExplore, "✦ Keşif Ana Ekranı", async () => await OpenDashboardAsync());
+        AddNavItem(grpExplore, "◎ 2B Bilgi Haritası", async () => await OpenMapAsync(DomainKind.Evren));
+        AddNavItem(grpExplore, "⏳ Zaman ve Ölçek", async () => await OpenTimelineAndScaleAsync());
+        AddNavItem(grpExplore, "⌕ Arama ve Arşiv", async () => await OpenSearchAsync());
 
-        var grpJourney = CreateNavGroup("KİŞİSEL YOLCULUK");
-        AddNavItem(grpJourney, "Keşif Rotaları", async () => await OpenRoutesAsync());
-        AddNavItem(grpJourney, "Yer İmleri ve Günlük", async () => await OpenPersonalTraceAsync());
-        AddNavItem(grpJourney, "Keşif Özeti ve Rapor", async () => await OpenReportAsync());
+        var grpJourney = CreateNavGroup("YOLCULUĞUM");
+        AddNavItem(grpJourney, "⤳ Keşif Rotaları", async () => await OpenRoutesAsync());
+        AddNavItem(grpJourney, "★ Yer İmleri ve Günlük", async () => await OpenPersonalTraceAsync());
+        AddNavItem(grpJourney, "◔ Keşif Özeti ve Rapor", async () => await OpenReportAsync());
 
-        var grpAnalysis = CreateNavGroup("ANALİZ VE YAPAY ZEKÂ");
-        AddNavItem(grpAnalysis, "Hipotez Karşılaştırma", async () => await OpenHypothesisCompareAsync());
-        AddNavItem(grpAnalysis, "Gemini AI Rehberi", async () => await OpenAiGuideAsync());
+        var grpAnalysis = CreateNavGroup("ANALİZ VE YÖNETİM");
+        AddNavItem(grpAnalysis, "⇄ Hipotez Karşılaştırma", async () => await OpenHypothesisCompareAsync());
+        AddNavItem(grpAnalysis, "✦ Gemini AI Rehberi", async () => await OpenAiGuideAsync());
+        AddNavItem(grpAnalysis, "⊞ İçerik Yönetimi (CRUD)", async () => await OpenContentManagementAsync());
 
-        var grpManage = CreateNavGroup("İÇERİK YÖNETİMİ");
-        AddNavItem(grpManage, "Düğüm / Kaynak CRUD", async () => await OpenContentManagementAsync());
-        AddNavItem(grpManage, "Profil ve SQLite Yedekleme", async () => await OpenBackupAndProfileDialogAsync());
-
-        _sidebar.Elements.AddRange(new[] { grpExplore, grpJourney, grpAnalysis, grpManage });
+        _sidebar.Elements.AddRange(new[] { grpExplore, grpJourney, grpAnalysis });
         _sidebar.ExpandAll();
 
         // Status Bar
         _statusBar.Dock = DockStyle.Bottom;
-        _statusBar.Height = 28;
-        _statusBar.Padding = new Padding(12, 5, 12, 4);
+        _statusBar.Height = 26;
+        _statusBar.Padding = new Padding(12, 4, 12, 4);
         _lblStatus.Dock = DockStyle.Fill;
         _lblStatus.Appearance.Font = AtlasTheme.CaptionFont;
-        _lblStatus.Text = $"Hazır • Yerel SQLite DB: {_atlas.Settings.GetDatabaseFilePath()}";
+        _lblStatus.Text = "Hazır • Kısayollar: Ctrl+K Ara | Ctrl+M Harita | Ctrl+T Tema | F1 Yardım";
         _statusBar.Controls.Add(_lblStatus);
 
         // Content Host
@@ -201,6 +211,23 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
         Controls.Add(_sidebar);
         Controls.Add(_topBar);
         Controls.Add(_statusBar);
+    }
+
+    private static SimpleButton CreateHeaderButton(string text, int width, Color bg, Func<Task> onClick)
+    {
+        var btn = new SimpleButton
+        {
+            Text = text,
+            Size = new Size(width, 28),
+            Margin = new Padding(8, 0, 0, 0)
+        };
+        btn.Appearance.BackColor = bg;
+        btn.Appearance.ForeColor = Color.White;
+        btn.Appearance.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+        btn.Appearance.Options.UseBackColor = true;
+        btn.Appearance.Options.UseForeColor = true;
+        btn.Click += async (_, _) => await onClick();
+        return btn;
     }
 
     private void ApplyShellTheme()
@@ -245,11 +272,64 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
 
     private void ShowView(Control view)
     {
-        _contentHost.SuspendLayout();
-        _contentHost.Controls.Clear();
-        view.Dock = DockStyle.Fill;
-        _contentHost.Controls.Add(view);
-        _contentHost.ResumeLayout();
+        if (ReferenceEquals(_activeView, view))
+            return;
+
+        if (_activeView is not null && !ReferenceEquals(_activeView, _nodeDetailView))
+            _previousView = _activeView;
+
+        var animate = IsHandleCreated && Visible && _activeView is not null && !_transitionManager.IsTransition;
+        if (animate)
+        {
+            try
+            {
+                _transitionManager.StartTransition(_contentHost);
+            }
+            catch
+            {
+                animate = false;
+            }
+        }
+
+        try
+        {
+            _contentHost.SuspendLayout();
+            _contentHost.Controls.Clear();
+            view.Dock = DockStyle.Fill;
+            _contentHost.Controls.Add(view);
+            _contentHost.ResumeLayout();
+            _activeView = view;
+        }
+        finally
+        {
+            if (animate)
+            {
+                try { _transitionManager.EndTransition(); } catch { }
+            }
+        }
+    }
+
+    public async Task GoBackAsync()
+    {
+        if (_previousView is null || ReferenceEquals(_previousView, _dashboardView))
+        {
+            await OpenDashboardAsync();
+            return;
+        }
+
+        ShowView(_previousView);
+        if (ReferenceEquals(_previousView, _mapView))
+            await _mapView.ReloadMapAsync();
+        else if (ReferenceEquals(_previousView, _searchView))
+            await _searchView.ApplySearchAsync();
+        else if (ReferenceEquals(_previousView, _routesView))
+            await _routesView.RefreshDataAsync();
+        else if (ReferenceEquals(_previousView, _personalTraceView))
+            await _personalTraceView.RefreshDataAsync();
+        else if (ReferenceEquals(_previousView, _reportView))
+            await _reportView.RefreshDataAsync();
+        else if (ReferenceEquals(_previousView, _timelineScaleView))
+            await _timelineScaleView.RefreshDataAsync();
     }
 
     public async Task OpenDashboardAsync()
@@ -355,14 +435,22 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
             case Keys.Control | Keys.B:
                 _ = OpenBackupAndProfileDialogAsync();
                 return true;
+            case Keys.Alt | Keys.Left:
+                if (ReferenceEquals(_activeView, _nodeDetailView))
+                {
+                    _ = GoBackAsync();
+                    return true;
+                }
+                break;
             case Keys.F1:
                 XtraMessageBox.Show(
                     "Kozmik Atlas Klavye Kısayolları:\n\n" +
                     "• Ctrl + K : Hızlı arama kutusuna odaklan\n" +
-                    "• Ctrl + D : Keşif Ana Ekranı (Dashboard)\n" +
+                    "• Ctrl + D : Keşif Ana Ekranı\n" +
                     "• Ctrl + M : 2B Bilgi Haritası\n" +
                     "• Ctrl + T : Koyu / Açık Kozmik Tema\n" +
                     "• Ctrl + B : Gezgin Profili ve SQLite Yedekleme\n" +
+                    "• Alt + ←  : Düğüm ayrıntısından önceki ekrana dön\n" +
                     "• F1       : Bu kısayol yardımı",
                     "Klavye Kısayolları",
                     MessageBoxButtons.OK,

@@ -15,5 +15,6 @@ public interface INavigationHost
     Task OpenPersonalTraceAsync();
     Task OpenReportAsync();
     Task OpenContentManagementAsync();
+    Task GoBackAsync();
     void ShowStatus(string message, bool isError = false);
 }

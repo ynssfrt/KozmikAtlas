@@ -56,36 +56,25 @@ public sealed class HypothesisCompareView : XtraUserControl
         Padding = new Padding(14);
 
         _topBar.Dock = DockStyle.Top;
-        _topBar.Height = 116;
-        _topBar.Padding = new Padding(12);
+        _topBar.Height = 96;
+        _topBar.Padding = new Padding(10, 6, 10, 6);
 
-        var lblHeader = new LabelControl
-        {
-            Text = "Hipotez, Kanıt ve Kaynak Karşılaştırması (Bilimsel Belirsizliği Saklamayan Görünüm)",
-            Location = new Point(12, 8)
-        };
-        lblHeader.Appearance.Font = AtlasTheme.SectionFont;
-
-        var lblL = new LabelControl { Text = "1. Hipotez:", Location = new Point(12, 42) };
-        _lkpLeft.Location = new Point(82, 38);
-        _lkpLeft.Size = new Size(305, 26);
+        var row1 = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 38, WrapContents = false, BackColor = Color.Transparent };
+        var lblL = new LabelControl { Text = "1. Hipotez:", Margin = new Padding(2, 7, 4, 0) };
+        _lkpLeft.Size = new Size(270, 26);
+        _lkpLeft.Margin = new Padding(0, 2, 10, 0);
         _lkpLeft.Properties.DisplayMember = "Display";
         _lkpLeft.Properties.ValueMember = "Id";
         _lkpLeft.Properties.ShowHeader = false;
 
-        var lblR = new LabelControl { Text = "2. Hipotez:", Location = new Point(398, 42) };
-        _lkpRight.Location = new Point(468, 38);
-        _lkpRight.Size = new Size(305, 26);
+        var lblR = new LabelControl { Text = "2. Hipotez:", Margin = new Padding(0, 7, 4, 0) };
+        _lkpRight.Size = new Size(270, 26);
+        _lkpRight.Margin = new Padding(0, 2, 10, 0);
         _lkpRight.Properties.DisplayMember = "Display";
         _lkpRight.Properties.ValueMember = "Id";
         _lkpRight.Properties.ShowHeader = false;
 
-        var btnCompare = new SimpleButton
-        {
-            Text = "⇄ Karşılaştır",
-            Location = new Point(784, 36),
-            Size = new Size(115, 28)
-        };
+        var btnCompare = new SimpleButton { Text = "⇄ Karşılaştır", Size = new Size(112, 28), Margin = new Padding(0, 1, 6, 0) };
         btnCompare.Appearance.BackColor = Color.FromArgb(180, 83, 9);
         btnCompare.Appearance.ForeColor = Color.White;
         btnCompare.Appearance.Font = AtlasTheme.BoldBodyFont;
@@ -93,9 +82,9 @@ public sealed class HypothesisCompareView : XtraUserControl
         btnCompare.Appearance.Options.UseForeColor = true;
         btnCompare.Click += async (_, _) => await CompareSelectedAsync();
 
-        _btnSynthesize.Text = "✦ Gemini ile Sentezle";
-        _btnSynthesize.Location = new Point(906, 36);
-        _btnSynthesize.Size = new Size(165, 28);
+        _btnSynthesize.Text = "✦ Gemini Sentezi";
+        _btnSynthesize.Size = new Size(140, 28);
+        _btnSynthesize.Margin = new Padding(0, 1, 0, 0);
         _btnSynthesize.Appearance.BackColor = Color.FromArgb(67, 56, 202);
         _btnSynthesize.Appearance.ForeColor = Color.White;
         _btnSynthesize.Appearance.Font = AtlasTheme.BoldBodyFont;
@@ -103,19 +92,10 @@ public sealed class HypothesisCompareView : XtraUserControl
         _btnSynthesize.Appearance.Options.UseForeColor = true;
         _btnSynthesize.Click += async (_, _) => await SynthesizeWithGeminiAsync();
 
-        _lblRelationBadge.Location = new Point(784, 80);
-        _lblRelationBadge.Appearance.Font = AtlasTheme.BoldBodyFont;
-        _lblRelationBadge.Text = string.Empty;
+        row1.Controls.AddRange(new Control[] { lblL, _lkpLeft, lblR, _lkpRight, btnCompare, _btnSynthesize });
 
-        // Preset scientific debate buttons (1-click demo!)
-        var presetFlow = new FlowLayoutPanel
-        {
-            Location = new Point(10, 74),
-            Size = new Size(765, 32),
-            WrapContents = false,
-            BackColor = Color.Transparent
-        };
-        var lblPresets = new LabelControl { Text = "Hazır Tartışmalar:", Margin = new Padding(2, 6, 8, 0) };
+        var presetFlow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 36, WrapContents = false, BackColor = Color.Transparent };
+        var lblPresets = new LabelControl { Text = "Hazır Tartışmalar:", Margin = new Padding(2, 7, 6, 0) };
         lblPresets.Appearance.Font = AtlasTheme.CaptionFont;
         presetFlow.Controls.Add(lblPresets);
 
@@ -124,10 +104,13 @@ public sealed class HypothesisCompareView : XtraUserControl
         AddPresetButton(presetFlow, "RNA vs Hidrotermal", "RNA Dünyası", "Hidrotermal");
         AddPresetButton(presetFlow, "GNWT vs IIT", "GNWT", "IIT");
 
-        _topBar.Controls.AddRange(new Control[]
-        {
-            lblHeader, lblL, _lkpLeft, lblR, _lkpRight, btnCompare, _btnSynthesize, _lblRelationBadge, presetFlow
-        });
+        _lblRelationBadge.Margin = new Padding(10, 6, 0, 0);
+        _lblRelationBadge.Appearance.Font = AtlasTheme.BoldBodyFont;
+        _lblRelationBadge.Text = string.Empty;
+        presetFlow.Controls.Add(_lblRelationBadge);
+
+        _topBar.Controls.Add(presetFlow);
+        _topBar.Controls.Add(row1);
 
         var split = new TableLayoutPanel
         {

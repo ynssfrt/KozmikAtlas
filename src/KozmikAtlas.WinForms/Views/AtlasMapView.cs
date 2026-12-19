@@ -45,6 +45,8 @@ public sealed class AtlasMapView : XtraUserControl
 
     private Guid? _focusNodeId;
     private Guid? _selectedNodeId;
+    private bool _populatingNeighbors;
+    private bool _suppressReload;
     private MapGraphDto? _currentGraph;
     private MapGraphDto? _visibleGraph;
     private Dictionary<Guid, MapNodeDto> _visibleNodesById = new();
@@ -66,32 +68,39 @@ public sealed class AtlasMapView : XtraUserControl
         Dock = DockStyle.Fill;
         Padding = new Padding(12);
 
-        // Two-row toolbar
+        // Two clean responsive FlowLayout rows (zero DPI/width clipping!)
         _toolbar.Dock = DockStyle.Top;
-        _toolbar.Height = 90;
-        _toolbar.Padding = new Padding(10, 6, 10, 6);
+        _toolbar.Height = 86;
+        _toolbar.Padding = new Padding(8, 6, 8, 6);
 
-        // Row 1: Domain + Color Mode + Neighborhood + Layout + Zoom + Export
-        var lblDom = new LabelControl { Text = "Alan:", Location = new Point(12, 14) };
+        var row1 = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            Height = 36,
+            WrapContents = false,
+            BackColor = Color.Transparent
+        };
+
+        var lblDom = new LabelControl { Text = "Alan:", Margin = new Padding(2, 7, 4, 0) };
         lblDom.Appearance.Font = AtlasTheme.BoldBodyFont;
 
-        _cmbDomain.Location = new Point(52, 10);
-        _cmbDomain.Size = new Size(148, 26);
+        _cmbDomain.Size = new Size(142, 26);
+        _cmbDomain.Margin = new Padding(0, 2, 8, 0);
         _cmbDomain.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
         _cmbDomain.Properties.Items.AddRange(new object[] { "Tüm Alanlar", "Evren", "Yaşam", "Bilinç", "İnsanlığın Geleceği" });
         _cmbDomain.SelectedIndex = 1;
         _cmbDomain.SelectedIndexChanged += async (_, _) =>
         {
-            if (!_chkNeighborhood.Checked)
+            if (!_suppressReload && !_chkNeighborhood.Checked)
                 await ReloadMapAsync();
         };
 
-        _cmbColorMode.Location = new Point(208, 10);
-        _cmbColorMode.Size = new Size(202, 26);
+        _cmbColorMode.Size = new Size(188, 26);
+        _cmbColorMode.Margin = new Padding(0, 2, 8, 0);
         _cmbColorMode.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
         _cmbColorMode.Properties.Items.AddRange(new object[]
         {
-            "Renk: Düğüm Türü (Epistemik)",
+            "Renk: Düğüm Türü",
             "Renk: İlerleme Isı Haritası"
         });
         _cmbColorMode.SelectedIndex = 0;
@@ -101,30 +110,32 @@ public sealed class AtlasMapView : XtraUserControl
             ApplyVisualStyles(_selectedNodeId);
         };
 
-        var btnReload = new SimpleButton { Text = "Yenile", Location = new Point(418, 9), Size = new Size(70, 28) };
+        var btnReload = new SimpleButton { Text = "Yenile", Size = new Size(68, 27), Margin = new Padding(0, 2, 6, 0) };
         btnReload.Click += async (_, _) =>
         {
-            _focusNodeId = null;
-            _chkNeighborhood.Checked = false;
+            _suppressReload = true;
+            try
+            {
+                _focusNodeId = null;
+                _chkNeighborhood.Checked = false;
+            }
+            finally
+            {
+                _suppressReload = false;
+            }
             await ReloadMapAsync();
         };
 
-        var btnSugiyama = new SimpleButton { Text = "Katmanlı", Location = new Point(494, 9), Size = new Size(78, 28) };
+        var btnSugiyama = new SimpleButton { Text = "Katmanlı", Size = new Size(76, 27), Margin = new Padding(0, 2, 6, 0) };
         btnSugiyama.Click += (_, _) => ApplyLayout(isTree: false);
 
-        var btnTree = new SimpleButton { Text = "Ağaç", Location = new Point(578, 9), Size = new Size(62, 28) };
+        var btnTree = new SimpleButton { Text = "Ağaç", Size = new Size(60, 27), Margin = new Padding(0, 2, 6, 0) };
         btnTree.Click += (_, _) => ApplyLayout(isTree: true);
 
-        var btnZoomIn = new SimpleButton { Text = "+", Location = new Point(646, 9), Size = new Size(30, 28) };
-        btnZoomIn.Click += (_, _) => AdjustZoom(0.15f);
-
-        var btnZoomOut = new SimpleButton { Text = "−", Location = new Point(680, 9), Size = new Size(30, 28) };
-        btnZoomOut.Click += (_, _) => AdjustZoom(-0.15f);
-
-        var btnFit = new SimpleButton { Text = "Sığdır", Location = new Point(714, 9), Size = new Size(64, 28) };
+        var btnFit = new SimpleButton { Text = "Sığdır", Size = new Size(64, 27), Margin = new Padding(0, 2, 8, 0) };
         btnFit.Click += (_, _) => _diagram.FitToDrawing();
 
-        var btnExport = new SimpleButton { Text = "⬇ PNG / SVG", Location = new Point(786, 9), Size = new Size(105, 28) };
+        var btnExport = new SimpleButton { Text = "⬇ PNG / SVG", Size = new Size(102, 27), Margin = new Padding(0, 2, 10, 0) };
         btnExport.Appearance.BackColor = Color.FromArgb(13, 122, 122);
         btnExport.Appearance.ForeColor = Color.White;
         btnExport.Appearance.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
@@ -132,16 +143,25 @@ public sealed class AtlasMapView : XtraUserControl
         btnExport.Appearance.Options.UseForeColor = true;
         btnExport.Click += (_, _) => ExportDiagramImage();
 
-        _lblMapStats.Location = new Point(900, 15);
+        _lblMapStats.Margin = new Padding(4, 7, 0, 0);
         _lblMapStats.Appearance.Font = AtlasTheme.CaptionFont;
 
-        // Row 2: Live Map Search + Node Type Filters + 1-hop Highlight + Neighborhood
-        var lblSearch = new LabelControl { Text = "Haritada Bul:", Location = new Point(12, 52) };
-        lblSearch.Appearance.Font = AtlasTheme.BoldBodyFont;
+        row1.Controls.AddRange(new Control[]
+        {
+            lblDom, _cmbDomain, _cmbColorMode, btnReload, btnSugiyama, btnTree, btnFit, btnExport, _lblMapStats
+        });
 
-        _txtMapSearch.Location = new Point(96, 48);
+        var row2 = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            Height = 36,
+            WrapContents = false,
+            BackColor = Color.Transparent
+        };
+
         _txtMapSearch.Size = new Size(195, 26);
-        _txtMapSearch.Properties.NullValuePrompt = "Düğüm adı yaz ve Enter...";
+        _txtMapSearch.Margin = new Padding(2, 3, 4, 0);
+        _txtMapSearch.Properties.NullValuePrompt = "Haritada düğüm ara (Enter)...";
         _txtMapSearch.KeyDown += (_, e) =>
         {
             if (e.KeyCode == Keys.Enter)
@@ -151,32 +171,37 @@ public sealed class AtlasMapView : XtraUserControl
             }
         };
 
-        var btnFind = new SimpleButton { Text = "Bul", Location = new Point(297, 47), Size = new Size(48, 27) };
+        var btnFind = new SimpleButton { Text = "Bul", Size = new Size(46, 26), Margin = new Padding(0, 3, 12, 0) };
         btnFind.Click += (_, _) => FocusMatchingNodeOnMap();
 
-        ConfigureTypeFilter(_chkShowQ, "Soru", 358, AtlasTheme.QuestionColor);
-        ConfigureTypeFilter(_chkShowC, "Kavram", 422, AtlasTheme.ConceptColor);
-        ConfigureTypeFilter(_chkShowH, "Hipotez", 500, AtlasTheme.HypothesisColor);
-        ConfigureTypeFilter(_chkShowE, "Kanıt", 578, AtlasTheme.EvidenceColor);
+        ConfigureTypeFilter(_chkShowQ, "Soru", 0, AtlasTheme.QuestionColor);
+        ConfigureTypeFilter(_chkShowC, "Kavram", 0, AtlasTheme.ConceptColor);
+        ConfigureTypeFilter(_chkShowH, "Hipotez", 0, AtlasTheme.HypothesisColor);
+        ConfigureTypeFilter(_chkShowE, "Kanıt", 0, AtlasTheme.EvidenceColor);
 
-        _chkHighlight1Hop.Text = "1-Adım bağlantıları vurgula";
+        _chkHighlight1Hop.Text = "1-Adım Vurgula";
         _chkHighlight1Hop.Checked = true;
-        _chkHighlight1Hop.Location = new Point(656, 50);
-        _chkHighlight1Hop.Size = new Size(185, 22);
+        _chkHighlight1Hop.AutoSizeInLayoutControl = true;
+        _chkHighlight1Hop.Size = new Size(118, 22);
+        _chkHighlight1Hop.Margin = new Padding(10, 5, 8, 0);
         _chkHighlight1Hop.CheckedChanged += (_, _) => ApplyVisualStyles(_selectedNodeId);
 
-        _chkNeighborhood.Text = "Sadece odak çevresi";
-        _chkNeighborhood.Location = new Point(846, 50);
-        _chkNeighborhood.Size = new Size(155, 22);
-        _chkNeighborhood.CheckedChanged += async (_, _) => await ReloadMapAsync();
-
-        _toolbar.Controls.AddRange(new Control[]
+        _chkNeighborhood.Text = "Odak Çevresi";
+        _chkNeighborhood.Size = new Size(106, 22);
+        _chkNeighborhood.Margin = new Padding(0, 5, 0, 0);
+        _chkNeighborhood.CheckedChanged += async (_, _) =>
         {
-            lblDom, _cmbDomain, _cmbColorMode, btnReload, btnSugiyama, btnTree,
-            btnZoomIn, btnZoomOut, btnFit, btnExport, _lblMapStats,
-            lblSearch, _txtMapSearch, btnFind, _chkShowQ, _chkShowC, _chkShowH, _chkShowE,
-            _chkHighlight1Hop, _chkNeighborhood
+            if (!_suppressReload)
+                await ReloadMapAsync();
+        };
+
+        row2.Controls.AddRange(new Control[]
+        {
+            _txtMapSearch, btnFind, _chkShowQ, _chkShowC, _chkShowH, _chkShowE, _chkHighlight1Hop, _chkNeighborhood
         });
+
+        _toolbar.Controls.Add(row2);
+        _toolbar.Controls.Add(row1);
 
         // Legend bar
         _legendBar.Dock = DockStyle.Bottom;
@@ -213,48 +238,64 @@ public sealed class AtlasMapView : XtraUserControl
 
         body.Panel1.Controls.Add(_diagram);
 
-        // Right Inspector Panel
+        // Right Inspector Panel (clean responsive TableLayoutPanel — zero overlap on resize!)
         _inspector.Dock = DockStyle.Fill;
         _inspector.Padding = new Padding(12);
 
-        var lblInspHeader = new LabelControl { Text = "Seçili Düğüm Önizlemesi", Location = new Point(12, 10) };
+        var inspTable = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 9,
+            BackColor = Color.Transparent
+        };
+        inspTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        inspTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        inspTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        inspTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        inspTable.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
+        inspTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        inspTable.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
+        inspTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        inspTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        var lblInspHeader = new LabelControl { Text = "Seçili Düğüm Önizlemesi", Dock = DockStyle.Top, Padding = new Padding(0, 0, 0, 4) };
         lblInspHeader.Appearance.Font = AtlasTheme.SectionFont;
 
-        _lblInspType.Location = new Point(12, 38);
+        _lblInspType.Dock = DockStyle.Top;
         _lblInspType.Appearance.Font = AtlasTheme.BoldBodyFont;
         _lblInspType.Text = "Haritadan bir düğüm seçin";
 
-        _lblInspTitle.Location = new Point(12, 60);
+        _lblInspTitle.Dock = DockStyle.Top;
         _lblInspTitle.AutoSizeMode = LabelAutoSizeMode.Vertical;
-        _lblInspTitle.Size = new Size(280, 44);
+        _lblInspTitle.Padding = new Padding(0, 4, 0, 4);
         _lblInspTitle.Appearance.Font = new Font("Segoe UI", 10.75f, FontStyle.Bold);
         _lblInspTitle.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
         _lblInspTitle.Text = "-";
 
-        _lblInspMeta.Location = new Point(12, 108);
+        _lblInspMeta.Dock = DockStyle.Top;
         _lblInspMeta.AutoSizeMode = LabelAutoSizeMode.Vertical;
-        _lblInspMeta.Size = new Size(280, 40);
+        _lblInspMeta.Padding = new Padding(0, 0, 0, 6);
         _lblInspMeta.Appearance.Font = AtlasTheme.CaptionFont;
         _lblInspMeta.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
 
-        _txtInspSummary.Location = new Point(12, 152);
-        _txtInspSummary.Size = new Size(280, 128);
-        _txtInspSummary.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        _txtInspSummary.Dock = DockStyle.Fill;
         _txtInspSummary.Properties.ReadOnly = true;
         _txtInspSummary.Properties.ScrollBars = ScrollBars.Vertical;
         _txtInspSummary.Text = "Haritada bir düğüme tıkladığınızda doğrudan bağlı 1-adım ilişkileri vurgulanır.\r\n\r\nÇift tıklayarak tam içerik ve kaynak sayfasına geçebilirsiniz.";
 
-        _lblNeighborsHead.Text = "Doğrudan Bağlı Komşular (Tıkla → Seç):";
-        _lblNeighborsHead.Location = new Point(12, 288);
+        _lblNeighborsHead.Text = "Doğrudan Bağlı Komşular (Tıkla → Odakla):";
+        _lblNeighborsHead.Dock = DockStyle.Top;
+        _lblNeighborsHead.Padding = new Padding(0, 8, 0, 4);
         _lblNeighborsHead.Appearance.Font = AtlasTheme.BoldBodyFont;
 
-        _lstNeighbors.Location = new Point(12, 310);
-        _lstNeighbors.Size = new Size(280, 110);
-        _lstNeighbors.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
+        _lstNeighbors.Dock = DockStyle.Fill;
         _lstNeighbors.DisplayMember = "Label";
         _lstNeighbors.SelectedIndexChanged += (_, _) =>
         {
-            if (_lstNeighbors.SelectedItem is NeighborListItem item)
+            if (_populatingNeighbors)
+                return;
+            if (_lstNeighbors.SelectedItem is NeighborListItem item && item.NodeId != _selectedNodeId)
                 SelectShapeById(item.NodeId);
         };
         _lstNeighbors.DoubleClick += async (_, _) =>
@@ -264,9 +305,9 @@ public sealed class AtlasMapView : XtraUserControl
         };
 
         _btnInspOpen.Text = "Ayrıntı Sayfasını Aç →";
-        _btnInspOpen.Location = new Point(12, 428);
-        _btnInspOpen.Size = new Size(280, 32);
-        _btnInspOpen.Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+        _btnInspOpen.Dock = DockStyle.Top;
+        _btnInspOpen.Height = 32;
+        _btnInspOpen.Margin = new Padding(0, 8, 0, 4);
         _btnInspOpen.Enabled = false;
         _btnInspOpen.Appearance.BackColor = Color.FromArgb(15, 30, 54);
         _btnInspOpen.Appearance.ForeColor = Color.White;
@@ -279,10 +320,13 @@ public sealed class AtlasMapView : XtraUserControl
                 await _nav.OpenNodeDetailAsync(_selectedNodeId.Value);
         };
 
-        _btnInspFocus.Text = "Bu Düğümün Çevresine Odaklan";
-        _btnInspFocus.Location = new Point(12, 466);
-        _btnInspFocus.Size = new Size(280, 28);
-        _btnInspFocus.Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+        var secondaryBtns = new TableLayoutPanel { Dock = DockStyle.Top, Height = 30, ColumnCount = 2, RowCount = 1, Margin = new Padding(0, 2, 0, 0) };
+        secondaryBtns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        secondaryBtns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+
+        _btnInspFocus.Text = "Çevresine Odaklan";
+        _btnInspFocus.Dock = DockStyle.Fill;
+        _btnInspFocus.Margin = new Padding(0, 0, 3, 0);
         _btnInspFocus.Enabled = false;
         _btnInspFocus.Click += async (_, _) =>
         {
@@ -294,10 +338,9 @@ public sealed class AtlasMapView : XtraUserControl
             }
         };
 
-        _btnInspAi.Text = "✦ AI Rehberine Sor";
-        _btnInspAi.Location = new Point(12, 500);
-        _btnInspAi.Size = new Size(280, 28);
-        _btnInspAi.Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+        _btnInspAi.Text = "✦ AI Rehberi";
+        _btnInspAi.Dock = DockStyle.Fill;
+        _btnInspAi.Margin = new Padding(3, 0, 0, 0);
         _btnInspAi.Enabled = false;
         _btnInspAi.Appearance.BackColor = Color.FromArgb(67, 56, 202);
         _btnInspAi.Appearance.ForeColor = Color.White;
@@ -309,11 +352,19 @@ public sealed class AtlasMapView : XtraUserControl
                 await _nav.OpenAiGuideAsync(_selectedNodeId.Value);
         };
 
-        _inspector.Controls.AddRange(new Control[]
-        {
-            lblInspHeader, _lblInspType, _lblInspTitle, _lblInspMeta, _txtInspSummary,
-            _lblNeighborsHead, _lstNeighbors, _btnInspOpen, _btnInspFocus, _btnInspAi
-        });
+        secondaryBtns.Controls.Add(_btnInspFocus, 0, 0);
+        secondaryBtns.Controls.Add(_btnInspAi, 1, 0);
+
+        inspTable.Controls.Add(lblInspHeader, 0, 0);
+        inspTable.Controls.Add(_lblInspType, 0, 1);
+        inspTable.Controls.Add(_lblInspTitle, 0, 2);
+        inspTable.Controls.Add(_lblInspMeta, 0, 3);
+        inspTable.Controls.Add(_txtInspSummary, 0, 4);
+        inspTable.Controls.Add(_lblNeighborsHead, 0, 5);
+        inspTable.Controls.Add(_lstNeighbors, 0, 6);
+        inspTable.Controls.Add(_btnInspOpen, 0, 7);
+        inspTable.Controls.Add(secondaryBtns, 0, 8);
+        _inspector.Controls.Add(inspTable);
         body.Panel2.Controls.Add(_inspector);
 
         Controls.Add(body);
@@ -321,12 +372,12 @@ public sealed class AtlasMapView : XtraUserControl
         Controls.Add(_toolbar);
     }
 
-    private void ConfigureTypeFilter(CheckEdit chk, string text, int x, Color color)
+    private void ConfigureTypeFilter(CheckEdit chk, string text, int _, Color color)
     {
         chk.Text = text;
         chk.Checked = true;
-        chk.Location = new Point(x, 50);
-        chk.Size = new Size(74, 22);
+        chk.Size = new Size(Math.Max(64, text.Length * 9 + 24), 22);
+        chk.Margin = new Padding(0, 5, 4, 0);
         chk.Properties.Appearance.ForeColor = color;
         chk.Properties.Appearance.Font = AtlasTheme.BoldBodyFont;
         chk.CheckedChanged += (_, _) =>
@@ -334,12 +385,6 @@ public sealed class AtlasMapView : XtraUserControl
             if (_currentGraph is not null)
                 RenderDiagram(_currentGraph);
         };
-    }
-
-    private void AdjustZoom(float delta)
-    {
-        var current = _diagram.OptionsView.ZoomFactor;
-        _diagram.OptionsView.ZoomFactor = Math.Clamp(current + delta, 0.25f, 2.5f);
     }
 
     private void ExportDiagramImage()
@@ -447,16 +492,25 @@ public sealed class AtlasMapView : XtraUserControl
 
     public async Task LoadMapAsync(DomainKind? domain, Guid? focusNodeId, bool neighborhoodOnly)
     {
-        _focusNodeId = focusNodeId;
-        _cmbDomain.SelectedIndex = domain switch
+        _suppressReload = true;
+        try
         {
-            DomainKind.Evren => 1,
-            DomainKind.Yasam => 2,
-            DomainKind.Bilinc => 3,
-            DomainKind.InsanliginGelecegi => 4,
-            _ => 0
-        };
-        _chkNeighborhood.Checked = neighborhoodOnly && focusNodeId.HasValue;
+            _focusNodeId = focusNodeId;
+            _cmbDomain.SelectedIndex = domain switch
+            {
+                DomainKind.Evren => 1,
+                DomainKind.Yasam => 2,
+                DomainKind.Bilinc => 3,
+                DomainKind.InsanliginGelecegi => 4,
+                _ => 0
+            };
+            _chkNeighborhood.Checked = neighborhoodOnly && focusNodeId.HasValue;
+        }
+        finally
+        {
+            _suppressReload = false;
+        }
+
         await ReloadMapAsync();
     }
 
@@ -760,13 +814,25 @@ public sealed class AtlasMapView : XtraUserControl
         _lblInspMeta.Text = $"Alan: {detail.DomainName} | Zorluk: {detail.DifficultyName}\nİlerleme: {detail.ProgressStatus.ToDisplayName()} | Kaynak: {detail.Sources.Count}{hopText}";
         _txtInspSummary.Text = $"{detail.Summary}\r\n\r\n{detail.DisplaySummary}";
 
-        _lstNeighbors.Items.Clear();
-        foreach (var rel in detail.Relations)
+        _populatingNeighbors = true;
+        _lstNeighbors.BeginUpdate();
+        try
         {
-            var arrow = rel.IsOutgoing ? "→" : "←";
-            _lstNeighbors.Items.Add(new NeighborListItem(
-                rel.OtherNodeId,
-                $"{arrow} [{rel.RelationTypeName}] {rel.OtherNodeTitle}"));
+            _lstNeighbors.Items.Clear();
+            foreach (var rel in detail.Relations)
+            {
+                var arrow = rel.IsOutgoing ? "→" : "←";
+                _lstNeighbors.Items.Add(new NeighborListItem(
+                    rel.OtherNodeId,
+                    $"{arrow} [{rel.RelationTypeName}] {rel.OtherNodeTitle}"));
+            }
+
+            _lstNeighbors.SelectedIndex = -1;
+        }
+        finally
+        {
+            _lstNeighbors.EndUpdate();
+            _populatingNeighbors = false;
         }
 
         _btnInspOpen.Enabled = true;

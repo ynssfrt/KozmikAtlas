@@ -72,7 +72,7 @@ public sealed class ReportSummaryView : XtraUserControl
         midSplit.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52));
         midSplit.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48));
 
-        var grpChart = new GroupControl { Text = "Keşif Alanlarına Göre İlerleme Grafiği (DevExpress ChartControl)", Dock = DockStyle.Fill, Margin = new Padding(0, 0, 6, 0) };
+        var grpChart = new GroupControl { Text = "Keşif Alanlarına Göre İlerleme Grafiği", Dock = DockStyle.Fill, Margin = new Padding(0, 0, 6, 0) };
         _domainChart.Dock = DockStyle.Fill;
         _domainChart.BorderOptions.Visibility = DevExpress.Utils.DefaultBoolean.False;
         grpChart.Controls.Add(_domainChart);
@@ -310,15 +310,19 @@ public sealed class ReportSummaryView : XtraUserControl
             card.Appearance.Options.UseBackColor = true;
 
             var stripe = new Panel { Dock = DockStyle.Top, Height = 5, BackColor = color };
-            var lblVal = new LabelControl { Text = value, Location = new Point(14, 22) };
-            lblVal.Appearance.Font = new Font("Segoe UI", 18f, FontStyle.Bold);
+            var inner = new Panel { Dock = DockStyle.Fill, Padding = new Padding(14, 14, 10, 8), BackColor = Color.Transparent };
+            var lblVal = new LabelControl { Text = value, Dock = DockStyle.Top, AutoSizeMode = LabelAutoSizeMode.Vertical };
+            lblVal.Appearance.Font = new Font("Segoe UI", 17f, FontStyle.Bold);
             lblVal.Appearance.ForeColor = color;
 
-            var lblName = new LabelControl { Text = label, Location = new Point(14, 66) };
+            var lblName = new LabelControl { Text = label, Dock = DockStyle.Bottom, AutoSizeMode = LabelAutoSizeMode.Vertical };
             lblName.Appearance.Font = AtlasTheme.BodyFont;
             lblName.Appearance.ForeColor = AtlasTheme.TextMuted;
 
-            card.Controls.AddRange(new Control[] { lblName, lblVal, stripe });
+            inner.Controls.Add(lblVal);
+            inner.Controls.Add(lblName);
+            card.Controls.Add(inner);
+            card.Controls.Add(stripe);
             _kpiPanel.Controls.Add(card, i, 0);
         }
 

@@ -79,17 +79,24 @@ public sealed class ContentManagementView : XtraUserControl
 
     private void BuildNodesTab(XtraTabPage page)
     {
-        var bar = new Panel { Dock = DockStyle.Top, Height = 44, Padding = new Padding(8, 6, 8, 6) };
-        var btnAdd = CreateButton("+ Yeni Düğüm Ekle", 8, 150, AtlasTheme.EvidenceColor, async () => await AddNodeAsync());
-        var btnEdit = CreateButton("Seçiliyi Düzenle", 166, 130, AtlasTheme.NavyPrimary, async () => await EditSelectedNodeAsync());
-        var btnDelete = CreateButton("Seçiliyi Sil", 304, 110, Color.FromArgb(185, 28, 28), async () => await DeleteSelectedNodeAsync());
-        var btnOpen = CreateButton("Ayrıntıda Gör →", 422, 130, AtlasTheme.TealAccent, async () =>
+        var bar = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true,
+            Padding = new Padding(8, 8, 8, 6)
+        };
+        var btnAdd = CreateButton("+ Yeni Düğüm", 125, AtlasTheme.EvidenceColor, async () => await AddNodeAsync());
+        var btnEdit = CreateButton("Düzenle", 92, AtlasTheme.NavyPrimary, async () => await EditSelectedNodeAsync());
+        var btnDelete = CreateButton("Sil", 68, Color.FromArgb(185, 28, 28), async () => await DeleteSelectedNodeAsync());
+        var btnOpen = CreateButton("Ayrıntıda Gör →", 122, AtlasTheme.TealAccent, async () =>
         {
             if (_nodesView.GetFocusedRow() is NodeRow r)
                 await _nav.OpenNodeDetailAsync(r.Id);
         });
-        var btnExportJson = CreateButton("⬇ JSON Dışa Aktar", 568, 145, Color.FromArgb(30, 58, 95), async () => await ExportJsonPackageAsync());
-        var btnImportJson = CreateButton("⬆ JSON İçe Aktar", 720, 140, Color.FromArgb(124, 58, 237), async () => await ImportJsonPackageAsync());
+        var btnExportJson = CreateButton("⬇ JSON Dışa Aktar", 138, Color.FromArgb(30, 58, 95), async () => await ExportJsonPackageAsync());
+        var btnImportJson = CreateButton("⬆ JSON İçe Aktar", 134, Color.FromArgb(124, 58, 237), async () => await ImportJsonPackageAsync());
         bar.Controls.AddRange(new Control[] { btnAdd, btnEdit, btnDelete, btnOpen, btnExportJson, btnImportJson });
 
         ConfigureGrid(_nodesGrid, _nodesView);
@@ -101,9 +108,16 @@ public sealed class ContentManagementView : XtraUserControl
 
     private void BuildRelationsTab(XtraTabPage page)
     {
-        var bar = new Panel { Dock = DockStyle.Top, Height = 44, Padding = new Padding(8, 6, 8, 6) };
-        var btnAdd = CreateButton("+ Yeni İlişki Ekle", 8, 150, AtlasTheme.EvidenceColor, async () => await AddRelationAsync());
-        var btnDelete = CreateButton("Seçili İlişkiyi Sil", 166, 135, Color.FromArgb(185, 28, 28), async () => await DeleteSelectedRelationAsync());
+        var bar = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true,
+            Padding = new Padding(8, 8, 8, 6)
+        };
+        var btnAdd = CreateButton("+ Yeni İlişki", 125, AtlasTheme.EvidenceColor, async () => await AddRelationAsync());
+        var btnDelete = CreateButton("Seçiliyi Sil", 105, Color.FromArgb(185, 28, 28), async () => await DeleteSelectedRelationAsync());
         bar.Controls.AddRange(new Control[] { btnAdd, btnDelete });
 
         ConfigureGrid(_relationsGrid, _relationsView);
@@ -113,49 +127,63 @@ public sealed class ContentManagementView : XtraUserControl
 
     private void BuildSourcesTab(XtraTabPage page)
     {
-        var bar = new Panel { Dock = DockStyle.Top, Height = 82, Padding = new Padding(8, 6, 8, 6) };
-        var btnAdd = CreateButton("+ Yeni Kaynak Ekle", 8, 150, AtlasTheme.EvidenceColor, async () => await AddSourceAsync());
-        var btnEdit = CreateButton("Kaynağı Düzenle", 166, 130, AtlasTheme.NavyPrimary, async () => await EditSelectedSourceAsync());
-        var btnDelete = CreateButton("Kaynağı Sil", 304, 105, Color.FromArgb(185, 28, 28), async () => await DeleteSelectedSourceAsync());
+        var barStack = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            ColumnCount = 1,
+            RowCount = 2,
+            Padding = new Padding(8, 6, 8, 6)
+        };
+        barStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        barStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-        var lblLink = new LabelControl { Text = "Seçili Kaynağı Kanıta Bağla:", Location = new Point(8, 50) };
+        var row1 = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true };
+        var btnAdd = CreateButton("+ Yeni Kaynak", 128, AtlasTheme.EvidenceColor, async () => await AddSourceAsync());
+        var btnEdit = CreateButton("Düzenle", 92, AtlasTheme.NavyPrimary, async () => await EditSelectedSourceAsync());
+        var btnDelete = CreateButton("Sil", 68, Color.FromArgb(185, 28, 28), async () => await DeleteSelectedSourceAsync());
+        row1.Controls.AddRange(new Control[] { btnAdd, btnEdit, btnDelete });
+
+        var row2 = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Padding = new Padding(0, 4, 0, 0) };
+        var lblLink = new LabelControl { Text = "Seçili Kaynağı Kanıta Bağla:", Margin = new Padding(0, 6, 8, 0) };
         lblLink.Appearance.Font = AtlasTheme.BoldBodyFont;
 
-        _lkpEvidenceForLink.Location = new Point(190, 46);
-        _lkpEvidenceForLink.Size = new Size(310, 26);
+        _lkpEvidenceForLink.Size = new Size(280, 26);
+        _lkpEvidenceForLink.Margin = new Padding(0, 1, 8, 2);
         _lkpEvidenceForLink.Properties.DisplayMember = "Title";
         _lkpEvidenceForLink.Properties.ValueMember = "Id";
         _lkpEvidenceForLink.Properties.NullText = "Kanıt düğümü seçin...";
         _lkpEvidenceForLink.Properties.ShowHeader = false;
 
-        _txtLinkNote.Location = new Point(508, 46);
-        _txtLinkNote.Size = new Size(210, 26);
+        _txtLinkNote.Size = new Size(195, 26);
+        _txtLinkNote.Margin = new Padding(0, 1, 8, 2);
         _txtLinkNote.Properties.NullValuePrompt = "Bağlantı notu (isteğe bağlı)...";
 
-        var btnLink = new SimpleButton { Text = "Kanıta Bağla", Location = new Point(726, 44), Size = new Size(110, 28) };
-        btnLink.Appearance.BackColor = AtlasTheme.TealAccent;
-        btnLink.Appearance.ForeColor = Color.White;
-        btnLink.Appearance.Options.UseBackColor = true;
-        btnLink.Appearance.Options.UseForeColor = true;
-        btnLink.Click += async (_, _) => await LinkSelectedSourceToEvidenceAsync();
+        var btnLink = CreateButton("Kanıta Bağla", 108, AtlasTheme.TealAccent, async () => await LinkSelectedSourceToEvidenceAsync());
+        row2.Controls.AddRange(new Control[] { lblLink, _lkpEvidenceForLink, _txtLinkNote, btnLink });
 
-        bar.Controls.AddRange(new Control[]
-        {
-            btnAdd, btnEdit, btnDelete, lblLink, _lkpEvidenceForLink, _txtLinkNote, btnLink
-        });
+        barStack.Controls.Add(row1, 0, 0);
+        barStack.Controls.Add(row2, 0, 1);
 
         ConfigureGrid(_sourcesGrid, _sourcesView);
         _sourcesView.DoubleClick += async (_, _) => await EditSelectedSourceAsync();
 
         page.Controls.Add(_sourcesGrid);
-        page.Controls.Add(bar);
+        page.Controls.Add(barStack);
     }
 
     private void BuildPathsTab(XtraTabPage page)
     {
-        var bar = new Panel { Dock = DockStyle.Top, Height = 44, Padding = new Padding(8, 6, 8, 6) };
-        var btnAdd = CreateButton("+ Yeni Rota", 8, 115, Color.FromArgb(4, 120, 87), async () => await EditOrAddPathAsync(null));
-        var btnEdit = CreateButton("✎ Düzenle", 131, 105, Color.FromArgb(15, 30, 54), async () =>
+        var bar = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true,
+            Padding = new Padding(8, 8, 8, 6)
+        };
+        var btnAdd = CreateButton("+ Yeni Rota", 112, Color.FromArgb(4, 120, 87), async () => await EditOrAddPathAsync(null));
+        var btnEdit = CreateButton("✎ Düzenle", 98, Color.FromArgb(15, 30, 54), async () =>
         {
             if (_pathsView.GetFocusedRow() is PathMgmtRow r)
             {
@@ -164,14 +192,14 @@ public sealed class ContentManagementView : XtraUserControl
                     await EditOrAddPathAsync(detail);
             }
         });
-        var btnPublish = CreateButton("✓ Yayınla", 244, 100, Color.FromArgb(13, 122, 122), async () => await ChangeSelectedPathStatusAsync(Domain.Enums.PathStatus.Published));
-        var btnArchive = CreateButton("Arşivle", 352, 85, Color.FromArgb(100, 116, 139), async () => await ChangeSelectedPathStatusAsync(Domain.Enums.PathStatus.Archived));
-        var btnOpen = CreateButton("Görüntüle →", 445, 115, Color.FromArgb(67, 56, 202), async () =>
+        var btnPublish = CreateButton("✓ Yayınla", 96, Color.FromArgb(13, 122, 122), async () => await ChangeSelectedPathStatusAsync(Domain.Enums.PathStatus.Published));
+        var btnArchive = CreateButton("Arşivle", 82, Color.FromArgb(100, 116, 139), async () => await ChangeSelectedPathStatusAsync(Domain.Enums.PathStatus.Archived));
+        var btnOpen = CreateButton("Görüntüle →", 108, Color.FromArgb(67, 56, 202), async () =>
         {
             if (_pathsView.GetFocusedRow() is PathMgmtRow r)
                 await _nav.OpenRoutesAsync(r.Id);
         });
-        var btnDelete = CreateButton("Rotayı Sil", 568, 105, Color.FromArgb(185, 28, 28), async () => await DeleteSelectedPathAsync());
+        var btnDelete = CreateButton("Rotayı Sil", 95, Color.FromArgb(185, 28, 28), async () => await DeleteSelectedPathAsync());
         bar.Controls.AddRange(new Control[] { btnAdd, btnEdit, btnPublish, btnArchive, btnOpen, btnDelete });
 
         ConfigureGrid(_pathsGrid, _pathsView);
@@ -179,9 +207,9 @@ public sealed class ContentManagementView : XtraUserControl
         page.Controls.Add(bar);
     }
 
-    private static SimpleButton CreateButton(string text, int x, int width, Color bg, Func<Task> onClick)
+    private static SimpleButton CreateButton(string text, int width, Color bg, Func<Task> onClick)
     {
-        var btn = new SimpleButton { Text = text, Location = new Point(x, 7), Size = new Size(width, 28) };
+        var btn = new SimpleButton { Text = text, Size = new Size(width, 28), Margin = new Padding(0, 0, 8, 4) };
         btn.Appearance.BackColor = bg;
         btn.Appearance.ForeColor = Color.White;
         btn.Appearance.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);

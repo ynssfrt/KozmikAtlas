@@ -49,20 +49,12 @@ public sealed class SearchExplorerView : XtraUserControl
 
         _filterPanel.Dock = DockStyle.Top;
         _filterPanel.Height = 98;
-        _filterPanel.Padding = new Padding(12);
+        _filterPanel.Padding = new Padding(10, 6, 10, 6);
         var filterPanel = _filterPanel;
-        filterPanel.Appearance.BackColor = AtlasTheme.CardBg;
-        filterPanel.Appearance.Options.UseBackColor = true;
 
-        var lblTitle = new LabelControl
-        {
-            Text = "Arama ve Filtreleme (Soru, Kavram, Hipotez, Kanıt)",
-            Location = new Point(12, 8)
-        };
-        lblTitle.Appearance.Font = AtlasTheme.SectionFont;
-
-        _txtQuery.Location = new Point(12, 38);
-        _txtQuery.Size = new Size(260, 26);
+        var topRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 36, WrapContents = false, BackColor = Color.Transparent };
+        _txtQuery.Size = new Size(220, 26);
+        _txtQuery.Margin = new Padding(2, 3, 6, 0);
         _txtQuery.Properties.NullValuePrompt = "Başlık, açıklama veya özet ara...";
         _txtQuery.KeyDown += async (_, e) =>
         {
@@ -70,46 +62,36 @@ public sealed class SearchExplorerView : XtraUserControl
                 await ApplySearchAsync();
         };
 
-        _cmbDomain.Location = new Point(282, 38);
-        _cmbDomain.Size = new Size(155, 26);
+        _cmbDomain.Size = new Size(145, 26);
+        _cmbDomain.Margin = new Padding(0, 3, 6, 0);
         _cmbDomain.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
         _cmbDomain.Properties.Items.AddRange(new object[] { "Tüm Alanlar", "Evren", "Yaşam", "Bilinç", "İnsanlığın Geleceği" });
         _cmbDomain.SelectedIndex = 0;
 
-        _cmbType.Location = new Point(447, 38);
-        _cmbType.Size = new Size(120, 26);
+        _cmbType.Size = new Size(105, 26);
+        _cmbType.Margin = new Padding(0, 3, 6, 0);
         _cmbType.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
         _cmbType.Properties.Items.AddRange(new object[] { "Tümü", "Soru", "Kavram", "Hipotez", "Kanıt" });
         _cmbType.SelectedIndex = 0;
 
-        _cmbDifficulty.Location = new Point(577, 38);
-        _cmbDifficulty.Size = new Size(120, 26);
+        _cmbDifficulty.Size = new Size(108, 26);
+        _cmbDifficulty.Margin = new Padding(0, 3, 6, 0);
         _cmbDifficulty.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
         _cmbDifficulty.Properties.Items.AddRange(new object[] { "Tüm Zorluklar", "Başlangıç", "Orta", "İleri" });
         _cmbDifficulty.SelectedIndex = 0;
 
-        _txtTag.Location = new Point(707, 38);
-        _txtTag.Size = new Size(130, 26);
-        _txtTag.Properties.NullValuePrompt = "Etiket (örn. cmb)";
+        _txtTag.Size = new Size(115, 26);
+        _txtTag.Margin = new Padding(0, 3, 6, 0);
+        _txtTag.Properties.NullValuePrompt = "Etiket...";
 
-        var btnSearch = new SimpleButton
-        {
-            Text = "Ara / Filtrele",
-            Location = new Point(847, 36),
-            Size = new Size(105, 28)
-        };
-        btnSearch.Appearance.BackColor = AtlasTheme.NavyPrimary;
+        var btnSearch = new SimpleButton { Text = "Ara / Filtrele", Size = new Size(96, 27), Margin = new Padding(0, 2, 6, 0) };
+        btnSearch.Appearance.BackColor = Color.FromArgb(15, 30, 54);
         btnSearch.Appearance.ForeColor = Color.White;
         btnSearch.Appearance.Options.UseBackColor = true;
         btnSearch.Appearance.Options.UseForeColor = true;
         btnSearch.Click += async (_, _) => await ApplySearchAsync();
 
-        var btnClear = new SimpleButton
-        {
-            Text = "Temizle",
-            Location = new Point(958, 36),
-            Size = new Size(76, 28)
-        };
+        var btnClear = new SimpleButton { Text = "Temizle", Size = new Size(70, 27), Margin = new Padding(0, 2, 0, 0) };
         btnClear.Click += async (_, _) =>
         {
             _txtQuery.Text = string.Empty;
@@ -120,39 +102,31 @@ public sealed class SearchExplorerView : XtraUserControl
             await ApplySearchAsync();
         };
 
-        _lblCount.Location = new Point(12, 72);
+        topRow.Controls.AddRange(new Control[] { _txtQuery, _cmbDomain, _cmbType, _cmbDifficulty, _txtTag, btnSearch, btnClear });
+
+        var bottomRow = new Panel { Dock = DockStyle.Bottom, Height = 32, BackColor = Color.Transparent };
+        _lblCount.Dock = DockStyle.Left;
+        _lblCount.Padding = new Padding(4, 7, 0, 0);
         _lblCount.Appearance.Font = AtlasTheme.CaptionFont;
-        _lblCount.Appearance.ForeColor = AtlasTheme.TextMuted;
 
-        var btnOpenDetail = new SimpleButton
-        {
-            Text = "Ayrıntıyı Aç",
-            Location = new Point(740, 68),
-            Size = new Size(100, 24)
-        };
-        btnOpenDetail.Click += async (_, _) =>
-        {
-            if (_view.GetFocusedRow() is SearchRow row)
-                await _nav.OpenNodeDetailAsync(row.Id);
-        };
-
-        var btnOpenMap = new SimpleButton
-        {
-            Text = "Haritada Göster",
-            Location = new Point(847, 68),
-            Size = new Size(115, 24)
-        };
+        var rightBtns = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 240, FlowDirection = FlowDirection.RightToLeft, WrapContents = false, BackColor = Color.Transparent };
+        var btnOpenMap = new SimpleButton { Text = "◎ Haritada Gör", Size = new Size(116, 26), Margin = new Padding(6, 2, 0, 0) };
         btnOpenMap.Click += async (_, _) =>
         {
             if (_view.GetFocusedRow() is SearchRow row)
                 await _nav.OpenMapAsync(row.Domain, row.Id, true);
         };
-
-        filterPanel.Controls.AddRange(new Control[]
+        var btnOpenDetail = new SimpleButton { Text = "Ayrıntıyı Aç →", Size = new Size(106, 26), Margin = new Padding(0, 2, 0, 0) };
+        btnOpenDetail.Click += async (_, _) =>
         {
-            lblTitle, _txtQuery, _cmbDomain, _cmbType, _cmbDifficulty, _txtTag,
-            btnSearch, btnClear, _lblCount, btnOpenDetail, btnOpenMap
-        });
+            if (_view.GetFocusedRow() is SearchRow row)
+                await _nav.OpenNodeDetailAsync(row.Id);
+        };
+        rightBtns.Controls.AddRange(new Control[] { btnOpenMap, btnOpenDetail });
+        bottomRow.Controls.AddRange(new Control[] { rightBtns, _lblCount });
+
+        filterPanel.Controls.Add(bottomRow);
+        filterPanel.Controls.Add(topRow);
 
         _grid.Dock = DockStyle.Fill;
         _grid.MainView = _view;

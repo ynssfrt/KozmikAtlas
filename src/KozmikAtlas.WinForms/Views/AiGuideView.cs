@@ -81,53 +81,75 @@ public sealed class AiGuideView : XtraUserControl
 
         // 1. Context Selection & Gemini Status Bar
         _topPanel.Dock = DockStyle.Fill;
-        _topPanel.Padding = new Padding(12);
+        _topPanel.Padding = new Padding(12, 8, 12, 8);
 
-        var lblHeader = new LabelControl { Text = "Bağlamlı Çok Turlu AI Keşif Rehberi (Google Gemini API)", Location = new Point(12, 8) };
+        var topStack = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, BackColor = Color.Transparent };
+        topStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
+        topStack.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+        var lblHeader = new LabelControl { Text = "Bağlamlı Çok Turlu AI Keşif Rehberi", Dock = DockStyle.Fill };
         lblHeader.Appearance.Font = AtlasTheme.SectionFont;
 
-        var lblNode = new LabelControl { Text = "Bağlam Düğümü:", Location = new Point(12, 42) };
-        _lkpNode.Location = new Point(115, 38);
-        _lkpNode.Size = new Size(430, 26);
+        var topRow = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+        var leftFlow = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            WrapContents = false,
+            BackColor = Color.Transparent,
+            Padding = new Padding(0, 4, 0, 0)
+        };
+
+        var lblNode = new LabelControl { Text = "Bağlam Düğümü:", Margin = new Padding(0, 6, 8, 0) };
+        _lkpNode.Size = new Size(380, 26);
+        _lkpNode.Margin = new Padding(0, 2, 12, 0);
         _lkpNode.Properties.DisplayMember = "Display";
         _lkpNode.Properties.ValueMember = "Id";
         _lkpNode.Properties.ShowHeader = false;
         _lkpNode.EditValueChanged += (_, _) => RenderCurrentNodeThread();
 
-        _lblKeyStatus.Location = new Point(558, 42);
+        _lblKeyStatus.Margin = new Padding(0, 6, 0, 0);
         _lblKeyStatus.Appearance.Font = AtlasTheme.BoldBodyFont;
+
+        leftFlow.Controls.AddRange(new Control[] { lblNode, _lkpNode, _lblKeyStatus });
 
         var btnSettings = new SimpleButton
         {
-            Text = "⚙ Gemini Ayarları & Test",
-            Size = new Size(180, 28),
-            Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(_topPanel.Width - 195, 36)
+            Text = "⚙ Gemini Ayarları",
+            Size = new Size(148, 28),
+            Dock = DockStyle.Right
         };
         btnSettings.Click += async (_, _) => await OpenSettingsDialogAsync();
 
-        _topPanel.Controls.AddRange(new Control[] { lblHeader, lblNode, _lkpNode, _lblKeyStatus, btnSettings });
+        var rightBtnHost = new Panel { Dock = DockStyle.Right, Width = 156, Padding = new Padding(8, 3, 0, 3), BackColor = Color.Transparent };
+        rightBtnHost.Controls.Add(btnSettings);
+
+        topRow.Controls.Add(leftFlow);
+        topRow.Controls.Add(rightBtnHost);
+
+        topStack.Controls.Add(lblHeader, 0, 0);
+        topStack.Controls.Add(topRow, 0, 1);
+        _topPanel.Controls.Add(topStack);
 
         // 2. Prompt Box + Quick Chips + Ask/Cancel/Retry
         _promptPanel.Dock = DockStyle.Fill;
         _promptPanel.Margin = new Padding(0, 8, 0, 8);
         _promptPanel.Padding = new Padding(10);
 
-        var chipsFlow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 32, WrapContents = false, BackColor = Color.Transparent };
+        var chipsFlow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 32, WrapContents = false, AutoScroll = true, BackColor = Color.Transparent };
         AddQuickPromptChip(chipsFlow, "Sade dille açıkla", "Bu konuyu lise/üniversite başlangıç düzeyinde sade bir dille açıklar mısın?");
         AddQuickPromptChip(chipsFlow, "Bilinenler vs Belirsizlikler", "Bu konuda kesinleşmiş bilimsel bulgularla hâlâ tartışmalı/belirsiz noktaları netçe ayırır mısın?");
         AddQuickPromptChip(chipsFlow, "3 Takip Sorusu", "Bu düğümün ardından keşif yolculuğumda sorabileceğim 3 derin takip sorusu önerir misin?");
-        AddQuickPromptChip(chipsFlow, "Önceki Yanıtı Sadeleştir", "Az önceki açıklamanı günlük hayattan bir benzetmeyle daha da basitleştirebilir misin?");
-        AddQuickPromptChip(chipsFlow, "Karşıt Görüş Nedir?", "Bu konudaki en güçlü bilimsel eleştiri veya alternatif yaklaşım nedir?");
+        AddQuickPromptChip(chipsFlow, "Benzetmeyle Sadeleştir", "Az önceki açıklamanı günlük hayattan bir benzetmeyle daha da basitleştirebilir misin?");
+        AddQuickPromptChip(chipsFlow, "Karşıt Görüş", "Bu konudaki en güçlü bilimsel eleştiri veya alternatif yaklaşım nedir?");
 
         _txtPrompt.Dock = DockStyle.Fill;
         _txtPrompt.Properties.NullValuePrompt = "Seçili bilgi düğümü hakkında Gemini rehberine sorunuzu veya takip sorunuzu yazın...";
         _txtPrompt.Text = "Bu konuyu sade bir dille açıkla; bildiklerimizle henüz bilmediklerimizi ayır ve 3 takip sorusu öner.";
 
-        var actionBar = new Panel { Dock = DockStyle.Bottom, Height = 38, BackColor = Color.Transparent };
+        var actionBar = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 38, WrapContents = false, Padding = new Padding(0, 6, 0, 0), BackColor = Color.Transparent };
         _btnAsk.Text = "✦ Gemini'ye Gönder";
-        _btnAsk.Location = new Point(0, 6);
-        _btnAsk.Size = new Size(165, 28);
+        _btnAsk.Size = new Size(160, 28);
+        _btnAsk.Margin = new Padding(0, 0, 8, 0);
         _btnAsk.Appearance.BackColor = Color.FromArgb(67, 56, 202);
         _btnAsk.Appearance.ForeColor = Color.White;
         _btnAsk.Appearance.Font = AtlasTheme.BoldBodyFont;
@@ -135,21 +157,21 @@ public sealed class AiGuideView : XtraUserControl
         _btnAsk.Appearance.Options.UseForeColor = true;
         _btnAsk.Click += async (_, _) => await AskAsync(_txtPrompt.Text);
 
-        _btnCancel.Text = "İptal Et";
-        _btnCancel.Location = new Point(173, 6);
-        _btnCancel.Size = new Size(82, 28);
+        _btnCancel.Text = "İptal";
+        _btnCancel.Size = new Size(76, 28);
+        _btnCancel.Margin = new Padding(0, 0, 8, 0);
         _btnCancel.Enabled = false;
         _btnCancel.Click += (_, _) => _activeCts?.Cancel();
 
         _btnRetry.Text = "Yeniden Dene";
-        _btnRetry.Location = new Point(263, 6);
         _btnRetry.Size = new Size(106, 28);
+        _btnRetry.Margin = new Padding(0, 0, 12, 0);
         _btnRetry.Enabled = false;
         _btnRetry.Click += async (_, _) => await AskAsync(_lastQuestion);
 
-        _lblProgressState.Location = new Point(382, 12);
+        _lblProgressState.Margin = new Padding(0, 6, 0, 0);
         _lblProgressState.Appearance.Font = AtlasTheme.CaptionFont;
-        _lblProgressState.Text = "Hazır. Sohbet geçmişi seçili düğümle birlikte bağlam olarak korunur.";
+        _lblProgressState.Text = "Hazır. Sohbet geçmişi seçili düğümle birlikte korunur.";
 
         actionBar.Controls.AddRange(new Control[] { _btnAsk, _btnCancel, _btnRetry, _lblProgressState });
 

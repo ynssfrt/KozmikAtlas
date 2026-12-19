@@ -2,6 +2,7 @@ using DevExpress.Utils;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
+using DevExpress.XtraTab;
 using KozmikAtlas.Application.DTOs;
 using KozmikAtlas.Application.Services;
 using KozmikAtlas.Domain.Enums;
@@ -17,6 +18,7 @@ public sealed class NodeDetailView : XtraUserControl
     private readonly INavigationHost _nav;
 
     private NodeDetailDto? _current;
+    private bool _bindingProgress;
 
     private readonly Panel _bannerPanel = new();
     private readonly LabelControl _lblBanner = new();
@@ -25,9 +27,7 @@ public sealed class NodeDetailView : XtraUserControl
     private readonly LabelControl _lblMeta = new();
     private readonly FlowLayoutPanel _tagsFlow = new();
 
-    private readonly SimpleButton _btnInProgress = new();
-    private readonly SimpleButton _btnComplete = new();
-    private readonly SimpleButton _btnResetProgress = new();
+    private readonly ComboBoxEdit _cmbProgress = new();
     private readonly SimpleButton _btnBookmark = new();
     private readonly SimpleButton _btnShowOnMap = new();
     private readonly SimpleButton _btnStartRoute = new();
@@ -35,6 +35,9 @@ public sealed class NodeDetailView : XtraUserControl
     private readonly SimpleButton _btnCompareHyp = new();
 
     private readonly XtraScrollableControl _cardsScroll = new();
+    private readonly XtraTabPage _tabRelations = new();
+    private readonly XtraTabPage _tabSources = new();
+    private readonly XtraTabPage _tabNotes = new();
     private readonly GridControl _relationsGrid = new();
     private readonly GridView _relationsView = new();
     private readonly GridControl _sourcesGrid = new();
@@ -68,68 +71,113 @@ public sealed class NodeDetailView : XtraUserControl
             ColumnCount = 1,
             RowCount = 4
         };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 134));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 56));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 44));
 
-        // 1. Epistemic Honesty Banner (NFR-01)
+        // 1. Epistemic Honesty Banner + Back Button
         _bannerPanel.Dock = DockStyle.Fill;
         _bannerPanel.BackColor = AtlasTheme.GetNodeTypeBannerBg("Soru");
-        _bannerPanel.Padding = new Padding(12, 6, 12, 6);
+        _bannerPanel.Padding = new Padding(8, 4, 12, 4);
+
+        var btnBack = new SimpleButton
+        {
+            Text = "← Geri",
+            Dock = DockStyle.Left,
+            Width = 76
+        };
+        btnBack.Appearance.BackColor = Color.FromArgb(40, 255, 255, 255);
+        btnBack.Appearance.ForeColor = Color.White;
+        btnBack.Appearance.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
+        btnBack.Appearance.Options.UseBackColor = true;
+        btnBack.Appearance.Options.UseForeColor = true;
+        btnBack.Click += async (_, _) => await _nav.GoBackAsync();
+
         _lblBanner.Dock = DockStyle.Fill;
+        _lblBanner.Padding = new Padding(10, 4, 0, 0);
         _lblBanner.Appearance.Font = AtlasTheme.BoldBodyFont;
         _lblBanner.Appearance.ForeColor = Color.White;
         _lblBanner.Text = "Bir bilgi düğümü seçin.";
+
         _bannerPanel.Controls.Add(_lblBanner);
+        _bannerPanel.Controls.Add(btnBack);
 
-        // 2. Title + Tag Chips + Action Toolbar
-        _headerCard.Dock = DockStyle.Fill;
+        // 2. Clean Header Card (Responsive stack: Title + Meta + Tag Chips + Action Bar)
+        _headerCard.Dock = DockStyle.Top;
+        _headerCard.AutoSize = true;
+        _headerCard.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         _headerCard.Margin = new Padding(0, 8, 0, 8);
-        _headerCard.Padding = new Padding(12);
+        _headerCard.Padding = new Padding(12, 10, 12, 8);
 
-        _lblTitle.Location = new Point(12, 8);
+        var headerStack = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1,
+            RowCount = 4,
+            BackColor = Color.Transparent
+        };
+        headerStack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        headerStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        headerStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        headerStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        headerStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        _lblTitle.Dock = DockStyle.Top;
+        _lblTitle.AutoSizeMode = LabelAutoSizeMode.Vertical;
         _lblTitle.Appearance.Font = new Font("Segoe UI", 14.5f, FontStyle.Bold);
+        _lblTitle.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
         _lblTitle.Text = "Henüz bir bilgi düğümü açılmadı";
 
-        _lblMeta.Location = new Point(12, 36);
+        _lblMeta.Dock = DockStyle.Top;
+        _lblMeta.AutoSizeMode = LabelAutoSizeMode.Vertical;
+        _lblMeta.Padding = new Padding(0, 2, 0, 4);
         _lblMeta.Appearance.Font = AtlasTheme.CaptionFont;
 
-        _tagsFlow.Location = new Point(10, 56);
-        _tagsFlow.Size = new Size(1150, 28);
-        _tagsFlow.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-        _tagsFlow.WrapContents = false;
+        _tagsFlow.Dock = DockStyle.Top;
+        _tagsFlow.AutoSize = true;
+        _tagsFlow.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _tagsFlow.WrapContents = true;
+        _tagsFlow.Margin = new Padding(0, 0, 0, 4);
         _tagsFlow.BackColor = Color.Transparent;
 
         var actionsFlow = new FlowLayoutPanel
         {
-            Location = new Point(10, 86),
-            Size = new Size(1150, 36),
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-            WrapContents = false,
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true,
             BackColor = Color.Transparent
         };
 
-        ConfigureActionButton(_btnInProgress, "Sürüyor", Color.FromArgb(37, 99, 235), async () => await UpdateProgressAsync(ProgressStatus.InProgress));
-        ConfigureActionButton(_btnComplete, "✓ Tamamlandı", Color.FromArgb(4, 120, 87), async () => await UpdateProgressAsync(ProgressStatus.Completed));
-        ConfigureActionButton(_btnResetProgress, "Sıfırla", Color.FromArgb(100, 116, 139), async () => await ResetProgressWithConfirmAsync());
-        ConfigureActionButton(_btnBookmark, "★ Yer İmi", Color.FromArgb(180, 118, 4), async () => await ToggleBookmarkAsync());
-        ConfigureActionButton(_btnShowOnMap, "◎ 2B Haritada Göster", Color.FromArgb(13, 122, 122), async () =>
+        var lblProg = new LabelControl { Text = "Durum:", Margin = new Padding(2, 7, 6, 0) };
+        lblProg.Appearance.Font = AtlasTheme.BoldBodyFont;
+
+        _cmbProgress.Size = new Size(140, 28);
+        _cmbProgress.Margin = new Padding(0, 2, 10, 2);
+        _cmbProgress.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
+        _cmbProgress.Properties.Items.AddRange(new object[] { "Başlatılmadı", "Sürüyor", "✓ Tamamlandı" });
+        _cmbProgress.SelectedIndexChanged += async (_, _) => await OnProgressSelectionChangedAsync();
+
+        ConfigureActionButton(_btnBookmark, "☆ Yer İmi", Color.FromArgb(180, 118, 4), async () => await ToggleBookmarkAsync());
+        ConfigureActionButton(_btnShowOnMap, "◎ Haritada Gör", Color.FromArgb(13, 122, 122), async () =>
         {
             if (_current is not null)
                 await _nav.OpenMapAsync(_current.Domain, _current.Id, true);
-        });
-        ConfigureActionButton(_btnStartRoute, "Rota Üret", Color.FromArgb(30, 58, 95), async () =>
-        {
-            if (_current is not null)
-                await _nav.OpenRoutesAsync(null, _current.Id);
         });
         ConfigureActionButton(_btnAskAi, "✦ AI Rehberine Sor", Color.FromArgb(67, 56, 202), async () =>
         {
             if (_current is not null)
                 await _nav.OpenAiGuideAsync(_current.Id);
         });
-        ConfigureActionButton(_btnCompareHyp, "⇄ Hipotez Karşılaştır", Color.FromArgb(180, 83, 9), async () =>
+        ConfigureActionButton(_btnStartRoute, "⤳ Rota Üret", Color.FromArgb(30, 58, 95), async () =>
+        {
+            if (_current is not null)
+                await _nav.OpenRoutesAsync(null, _current.Id);
+        });
+        ConfigureActionButton(_btnCompareHyp, "⇄ Karşılaştır", Color.FromArgb(180, 83, 9), async () =>
         {
             if (_current is not null)
                 await _nav.OpenHypothesisCompareAsync(_current.Id, null);
@@ -138,74 +186,76 @@ public sealed class NodeDetailView : XtraUserControl
 
         actionsFlow.Controls.AddRange(new Control[]
         {
-            _btnInProgress, _btnComplete, _btnResetProgress, _btnBookmark,
-            _btnShowOnMap, _btnStartRoute, _btnAskAi, _btnCompareHyp
+            lblProg, _cmbProgress, _btnBookmark, _btnShowOnMap, _btnAskAi, _btnStartRoute, _btnCompareHyp
         });
 
-        _headerCard.Controls.AddRange(new Control[] { _lblTitle, _lblMeta, _tagsFlow, actionsFlow });
+        headerStack.Controls.Add(_lblTitle, 0, 0);
+        headerStack.Controls.Add(_lblMeta, 0, 1);
+        headerStack.Controls.Add(_tagsFlow, 0, 2);
+        headerStack.Controls.Add(actionsFlow, 0, 3);
+        _headerCard.Controls.Add(headerStack);
 
-        // 3. Rich Scrollable Epistemic Cards Area
+        // 3. Rich Scrollable Epistemic Cards
         _cardsScroll.Dock = DockStyle.Fill;
         _cardsScroll.AutoScroll = true;
         _cardsScroll.Padding = new Padding(0, 2, 6, 4);
 
-        // 4. Bottom 3-column panel: Relations | Sources | Quick Notes
-        var bottomSplit = new TableLayoutPanel
+        // 4. Clean Full-Width Bottom Tabs (Relations | Sources | Personal Notes)
+        var bottomTabs = new XtraTabControl
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 3,
-            RowCount = 1,
             Margin = new Padding(0, 8, 0, 0)
         };
-        bottomSplit.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 34));
-        bottomSplit.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 34));
-        bottomSplit.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32));
 
-        var grpRelations = new GroupControl { Text = "İlişkili Düğümler (Çift tıkla → Geç)", Dock = DockStyle.Fill, Margin = new Padding(0, 0, 6, 0) };
+        _tabRelations.Text = "İlişkili Düğümler (0)";
         _relationsGrid.Dock = DockStyle.Fill;
         _relationsGrid.MainView = _relationsView;
         _relationsGrid.ViewCollection.Add(_relationsView);
         _relationsView.OptionsBehavior.Editable = false;
         _relationsView.OptionsView.ShowGroupPanel = false;
+        _relationsView.RowHeight = 30;
         _relationsView.DoubleClick += async (_, _) =>
         {
             if (_relationsView.GetFocusedRow() is RelationRow r)
                 await LoadNodeAsync(r.OtherNodeId);
         };
-        grpRelations.Controls.Add(_relationsGrid);
+        _tabRelations.Controls.Add(_relationsGrid);
 
-        var grpSources = new GroupControl { Text = "Doğrulanabilir Kaynaklar (Çift tıkla → Tarayıcıda Aç)", Dock = DockStyle.Fill, Margin = new Padding(3, 0, 3, 0) };
+        _tabSources.Text = "Doğrulanabilir Kaynaklar (0)";
         _sourcesGrid.Dock = DockStyle.Fill;
         _sourcesGrid.MainView = _sourcesView;
         _sourcesGrid.ViewCollection.Add(_sourcesView);
         _sourcesView.OptionsBehavior.Editable = false;
         _sourcesView.OptionsView.ShowGroupPanel = false;
+        _sourcesView.RowHeight = 30;
         _sourcesView.DoubleClick += (_, _) =>
         {
             if (_sourcesView.GetFocusedRow() is SourceRow s)
                 AtlasTheme.OpenExternalUrl(s.Url);
         };
-        grpSources.Controls.Add(_sourcesGrid);
+        _tabSources.Controls.Add(_sourcesGrid);
 
-        var grpNotes = new GroupControl { Text = "Bu Düğüme Ait Kişisel Notlar", Dock = DockStyle.Fill, Margin = new Padding(6, 0, 0, 0) };
-        var notesLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
-        notesLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 54));
-        notesLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 46));
+        _tabNotes.Text = "Kişisel Notlarım (0)";
+        var notesSplit = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Padding = new Padding(6) };
+        notesSplit.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58));
+        notesSplit.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42));
 
         _notesGrid.Dock = DockStyle.Fill;
         _notesGrid.MainView = _notesView;
         _notesGrid.ViewCollection.Add(_notesView);
         _notesView.OptionsBehavior.Editable = false;
         _notesView.OptionsView.ShowGroupPanel = false;
+        _notesView.RowHeight = 28;
 
-        var quickNotePanel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(4) };
+        var quickNotePanel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10, 0, 0, 0) };
         _txtQuickNoteTitle.Dock = DockStyle.Top;
-        _txtQuickNoteTitle.Properties.NullValuePrompt = "Not başlığı...";
+        _txtQuickNoteTitle.Properties.NullValuePrompt = "Yeni not başlığı...";
         _txtQuickNoteBody.Dock = DockStyle.Fill;
-        _txtQuickNoteBody.Properties.NullValuePrompt = "Kendi çıkarımını veya merak ettiğin noktayı kaydet...";
-        var btnSaveNote = new SimpleButton { Text = "Notu Kaydet", Dock = DockStyle.Bottom, Height = 28 };
+        _txtQuickNoteBody.Properties.NullValuePrompt = "Bu düğümle ilgili kişisel notunuzu veya sorunuzu yazın...";
+        var btnSaveNote = new SimpleButton { Text = "Notu Kaydet", Dock = DockStyle.Bottom, Height = 30 };
         btnSaveNote.Appearance.BackColor = Color.FromArgb(15, 30, 54);
         btnSaveNote.Appearance.ForeColor = Color.White;
+        btnSaveNote.Appearance.Font = AtlasTheme.BoldBodyFont;
         btnSaveNote.Appearance.Options.UseBackColor = true;
         btnSaveNote.Appearance.Options.UseForeColor = true;
         btnSaveNote.Click += async (_, _) => await SaveQuickNoteAsync();
@@ -214,18 +264,16 @@ public sealed class NodeDetailView : XtraUserControl
         quickNotePanel.Controls.Add(_txtQuickNoteTitle);
         quickNotePanel.Controls.Add(btnSaveNote);
 
-        notesLayout.Controls.Add(_notesGrid, 0, 0);
-        notesLayout.Controls.Add(quickNotePanel, 0, 1);
-        grpNotes.Controls.Add(notesLayout);
+        notesSplit.Controls.Add(_notesGrid, 0, 0);
+        notesSplit.Controls.Add(quickNotePanel, 1, 0);
+        _tabNotes.Controls.Add(notesSplit);
 
-        bottomSplit.Controls.Add(grpRelations, 0, 0);
-        bottomSplit.Controls.Add(grpSources, 1, 0);
-        bottomSplit.Controls.Add(grpNotes, 2, 0);
+        bottomTabs.TabPages.AddRange(new[] { _tabRelations, _tabSources, _tabNotes });
 
         root.Controls.Add(_bannerPanel, 0, 0);
         root.Controls.Add(_headerCard, 0, 1);
         root.Controls.Add(_cardsScroll, 0, 2);
-        root.Controls.Add(bottomSplit, 0, 3);
+        root.Controls.Add(bottomTabs, 0, 3);
 
         Controls.Add(root);
     }
@@ -247,8 +295,8 @@ public sealed class NodeDetailView : XtraUserControl
     {
         btn.Text = text;
         btn.AutoWidthInLayoutControl = true;
-        btn.Size = new Size(Math.Max(92, text.Length * 8 + 20), 28);
-        btn.Margin = new Padding(0, 2, 6, 2);
+        btn.Size = new Size(Math.Max(110, text.Length * 8 + 24), 28);
+        btn.Margin = new Padding(0, 2, 8, 2);
         btn.Appearance.BackColor = bg;
         btn.Appearance.ForeColor = Color.White;
         btn.Appearance.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
@@ -257,9 +305,9 @@ public sealed class NodeDetailView : XtraUserControl
         btn.Click += async (_, _) => await onClick();
     }
 
-    public async Task LoadNodeAsync(Guid nodeId)
+    public async Task LoadNodeAsync(Guid nodeId, bool markViewed = true)
     {
-        var detail = await _explorationService.GetNodeDetailAsync(nodeId, markViewed: true);
+        var detail = await _explorationService.GetNodeDetailAsync(nodeId, markViewed: markViewed);
         if (detail is null)
         {
             _nav.ShowStatus("Seçilen bilgi düğümü bulunamadı.", isError: true);
@@ -279,7 +327,23 @@ public sealed class NodeDetailView : XtraUserControl
         var completedInfo = d.CompletedAt.HasValue
             ? $" • Tamamlandı: {d.CompletedAt.Value.ToLocalTime():dd.MM.yyyy HH:mm}"
             : string.Empty;
-        _lblMeta.Text = $"Tür: {d.NodeTypeName}  |  Alan: {d.DomainName}  |  Zorluk: {d.DifficultyName}  |  İlerleme: {d.ProgressStatus.ToDisplayName()}{completedInfo}";
+        _lblMeta.Text = $"Tür: {d.NodeTypeName}  |  Alan: {d.DomainName}  |  Zorluk: {d.DifficultyName}{completedInfo}";
+
+        _bindingProgress = true;
+        try
+        {
+            _cmbProgress.SelectedIndex = d.ProgressStatus switch
+            {
+                ProgressStatus.NotStarted => 0,
+                ProgressStatus.InProgress => 1,
+                ProgressStatus.Completed => 2,
+                _ => 0
+            };
+        }
+        finally
+        {
+            _bindingProgress = false;
+        }
 
         _btnBookmark.Text = d.IsBookmarked ? "★ Yer İmlerinde" : "☆ Yer İmine Ekle";
         _btnCompareHyp.Visible = d.NodeTypeName == "Hipotez";
@@ -287,7 +351,8 @@ public sealed class NodeDetailView : XtraUserControl
         RenderTagChips(d.Tags);
         RenderEpistemicCards(d);
 
-        // Relations grid
+        // Relations tab
+        _tabRelations.Text = $"İlişkili Düğümler ({d.Relations.Count}) — Çift tıkla → Geç";
         var relRows = d.Relations.Select(r => new RelationRow(
             r.OtherNodeId,
             r.IsOutgoing ? $"→ {r.RelationTypeName}" : $"← {r.RelationTypeName}",
@@ -297,10 +362,11 @@ public sealed class NodeDetailView : XtraUserControl
         _relationsGrid.DataSource = relRows;
         _relationsView.PopulateColumns();
         if (_relationsView.Columns["OtherNodeId"] is { } rcId) rcId.Visible = false;
-        if (_relationsView.Columns["Yön"] is { } rcDir) rcDir.Width = 105;
-        if (_relationsView.Columns["Tür"] is { } rcType) rcType.Width = 70;
+        if (_relationsView.Columns["Yön"] is { } rcDir) { rcDir.Width = 120; rcDir.MaxWidth = 140; }
+        if (_relationsView.Columns["Tür"] is { } rcType) { rcType.Width = 80; rcType.MaxWidth = 95; }
 
-        // Sources grid
+        // Sources tab
+        _tabSources.Text = $"Doğrulanabilir Kaynaklar ({d.Sources.Count}) — Çift tıkla → Aç";
         var srcRows = d.Sources.Select(s => new SourceRow(
             s.Title,
             s.AuthorOrOrganization,
@@ -312,7 +378,8 @@ public sealed class NodeDetailView : XtraUserControl
         _sourcesView.PopulateColumns();
         if (_sourcesView.Columns["Url"] is { } scUrl) scUrl.Visible = false;
 
-        // Notes grid
+        // Notes tab
+        _tabNotes.Text = $"Kişisel Notlarım ({d.RelatedNotes.Count})";
         var noteRows = d.RelatedNotes.Select(n => new NoteRow(
             n.Title,
             n.Body,
@@ -369,7 +436,6 @@ public sealed class NodeDetailView : XtraUserControl
 
         var rowIdx = 0;
 
-        // Summary card
         stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         stack.Controls.Add(CreateInfoCard(
             "GENEL ÖZET",
@@ -386,143 +452,65 @@ public sealed class NodeDetailView : XtraUserControl
                 AtlasTheme.QuestionColor,
                 AtlasTheme.GetNodeTypeSoftFill("Soru")), 0, rowIdx++);
 
-            // Two-column epistemic honesty split: Known vs Unknown!
-            var twoCol = new TableLayoutPanel
-            {
-                Dock = DockStyle.Top,
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                ColumnCount = 2,
-                RowCount = 1,
-                Margin = new Padding(0, 0, 0, 6),
-                BackColor = AtlasTheme.SurfaceBg
-            };
-            twoCol.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-            twoCol.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-            twoCol.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            var twoCol = CreateTwoColumnRow(
+                CreateInfoCard("✓ NEYİ BİLİYORUZ? (YERLEŞİK BİLİMSEL ÇERÇEVE)", d.WhatWeKnow ?? "-", AtlasTheme.EvidenceColor, AtlasTheme.GetNodeTypeSoftFill("Kanıt"), new Padding(0, 0, 5, 0)),
+                CreateInfoCard("? NEYİ HENÜZ BİLMİYORUZ? (AÇIK SINIRLAR VE BELİRSİZLİK)", d.WhatWeDoNotKnow ?? "-", AtlasTheme.HypothesisColor, AtlasTheme.GetNodeTypeSoftFill("Hipotez"), new Padding(5, 0, 0, 0)));
 
-            var knownCard = CreateInfoCard(
-                "✓ NEYİ BİLİYORUZ? (YERLEŞİK BİLİMSEL ÇERÇEVE)",
-                d.WhatWeKnow ?? "-",
-                AtlasTheme.EvidenceColor,
-                AtlasTheme.GetNodeTypeSoftFill("Kanıt"),
-                new Padding(0, 0, 5, 0));
-
-            var unknownCard = CreateInfoCard(
-                "? NEYİ HENÜZ BİLMİYORUZ? (AÇIK SINIRLAR VE BELİRSİZLİK)",
-                d.WhatWeDoNotKnow ?? "-",
-                AtlasTheme.HypothesisColor,
-                AtlasTheme.GetNodeTypeSoftFill("Hipotez"),
-                new Padding(5, 0, 0, 0));
-
-            twoCol.Controls.Add(knownCard, 0, 0);
-            twoCol.Controls.Add(unknownCard, 1, 0);
             stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             stack.Controls.Add(twoCol, 0, rowIdx++);
         }
         else if (d.NodeTypeName == "Kavram")
         {
-            var twoCol = new TableLayoutPanel
-            {
-                Dock = DockStyle.Top,
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                ColumnCount = 2,
-                RowCount = 1,
-                BackColor = AtlasTheme.SurfaceBg
-            };
-            twoCol.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
-            twoCol.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
-
-            twoCol.Controls.Add(CreateInfoCard(
-                "BİLİMSEL TANIM",
-                d.Definition ?? "-",
-                AtlasTheme.ConceptColor,
-                AtlasTheme.GetNodeTypeSoftFill("Kavram"),
-                new Padding(0, 0, 5, 0)), 0, 0);
-
-            twoCol.Controls.Add(CreateInfoCard(
-                "TEMEL ÇIKARIM",
-                d.KeyTakeaway ?? "-",
-                AtlasTheme.TealAccent,
-                AtlasTheme.CardBg,
-                new Padding(5, 0, 0, 0)), 1, 0);
-
+            var twoCol = CreateTwoColumnRow(
+                CreateInfoCard("BİLİMSEL TANIM", d.Definition ?? "-", AtlasTheme.ConceptColor, AtlasTheme.GetNodeTypeSoftFill("Kavram"), new Padding(0, 0, 5, 0)),
+                CreateInfoCard("TEMEL ÇIKARIM", d.KeyTakeaway ?? "-", AtlasTheme.TealAccent, AtlasTheme.CardBg, new Padding(5, 0, 0, 0)),
+                55, 45);
             stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             stack.Controls.Add(twoCol, 0, rowIdx++);
         }
         else if (d.NodeTypeName == "Hipotez")
         {
             stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            stack.Controls.Add(CreateInfoCard(
-                "HİPOTEZ İDDİASI",
-                d.Claim ?? "-",
-                AtlasTheme.QuestionColor,
-                AtlasTheme.CardBg), 0, rowIdx++);
+            stack.Controls.Add(CreateInfoCard("HİPOTEZ İDDİASI", d.Claim ?? "-", AtlasTheme.QuestionColor, AtlasTheme.CardBg), 0, rowIdx++);
 
-            var twoCol = new TableLayoutPanel
-            {
-                Dock = DockStyle.Top,
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                ColumnCount = 2,
-                RowCount = 1,
-                BackColor = AtlasTheme.SurfaceBg
-            };
-            twoCol.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-            twoCol.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-
-            twoCol.Controls.Add(CreateInfoCard(
-                "⚠ BELİRSİZLİK VE SINIRLILIK NOTU (KESİNLEŞMİŞ GERÇEK DEĞİLDİR)",
-                d.UncertaintyNote ?? "-",
-                AtlasTheme.HypothesisColor,
-                AtlasTheme.GetNodeTypeSoftFill("Hipotez"),
-                new Padding(0, 0, 5, 0)), 0, 0);
-
-            twoCol.Controls.Add(CreateInfoCard(
-                "SINANABİLİRLİK / NASIL TEST EDİLİYOR?",
-                d.FalsifiabilityNote ?? "-",
-                AtlasTheme.TealAccent,
-                AtlasTheme.CardBg,
-                new Padding(5, 0, 0, 0)), 1, 0);
-
+            var twoCol = CreateTwoColumnRow(
+                CreateInfoCard("⚠ BELİRSİZLİK VE SINIRLILIK NOTU (KESİNLEŞMİŞ GERÇEK DEĞİLDİR)", d.UncertaintyNote ?? "-", AtlasTheme.HypothesisColor, AtlasTheme.GetNodeTypeSoftFill("Hipotez"), new Padding(0, 0, 5, 0)),
+                CreateInfoCard("SINANABİLİRLİK / NASIL TEST EDİLİYOR?", d.FalsifiabilityNote ?? "-", AtlasTheme.TealAccent, AtlasTheme.CardBg, new Padding(5, 0, 0, 0)));
             stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             stack.Controls.Add(twoCol, 0, rowIdx++);
         }
         else if (d.NodeTypeName == "Kanıt")
         {
-            var twoCol = new TableLayoutPanel
-            {
-                Dock = DockStyle.Top,
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                ColumnCount = 2,
-                RowCount = 1,
-                BackColor = AtlasTheme.SurfaceBg
-            };
-            twoCol.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60));
-            twoCol.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40));
-
-            twoCol.Controls.Add(CreateInfoCard(
-                $"✓ GÖZLEMSEL / DENEYSEL BULGU  •  GÜÇ: {d.EvidenceStrength?.ToDisplayName().ToUpperInvariant() ?? "-"}",
-                d.EvidenceDescription ?? "-",
-                AtlasTheme.EvidenceColor,
-                AtlasTheme.GetNodeTypeSoftFill("Kanıt"),
-                new Padding(0, 0, 5, 0)), 0, 0);
-
-            twoCol.Controls.Add(CreateInfoCard(
-                "YÖNTEM VE ÖLÇÜM NOTU",
-                d.MethodologyNote ?? "-",
-                AtlasTheme.ConceptColor,
-                AtlasTheme.CardBg,
-                new Padding(5, 0, 0, 0)), 1, 0);
-
+            var twoCol = CreateTwoColumnRow(
+                CreateInfoCard($"✓ GÖZLEMSEL / DENEYSEL BULGU  •  GÜÇ: {d.EvidenceStrength?.ToDisplayName().ToUpperInvariant() ?? "-"}", d.EvidenceDescription ?? "-", AtlasTheme.EvidenceColor, AtlasTheme.GetNodeTypeSoftFill("Kanıt"), new Padding(0, 0, 5, 0)),
+                CreateInfoCard("YÖNTEM VE ÖLÇÜM NOTU", d.MethodologyNote ?? "-", AtlasTheme.ConceptColor, AtlasTheme.CardBg, new Padding(5, 0, 0, 0)),
+                60, 40);
             stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             stack.Controls.Add(twoCol, 0, rowIdx++);
         }
 
         _cardsScroll.Controls.Add(stack);
         _cardsScroll.ResumeLayout();
+    }
+
+    private static TableLayoutPanel CreateTwoColumnRow(Control left, Control right, float leftPct = 50, float rightPct = 50)
+    {
+        var twoCol = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 2,
+            RowCount = 1,
+            Margin = new Padding(0, 0, 0, 6),
+            BackColor = AtlasTheme.SurfaceBg
+        };
+        twoCol.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, leftPct));
+        twoCol.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, rightPct));
+        twoCol.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        twoCol.Controls.Add(left, 0, 0);
+        twoCol.Controls.Add(right, 1, 0);
+        return twoCol;
     }
 
     private static PanelControl CreateInfoCard(
@@ -545,13 +533,7 @@ public sealed class NodeDetailView : XtraUserControl
         card.Appearance.Options.UseBackColor = true;
         card.Appearance.Options.UseBorderColor = true;
 
-        var stripe = new Panel
-        {
-            Dock = DockStyle.Left,
-            Width = 5,
-            BackColor = accentColor
-        };
-
+        var stripe = new Panel { Dock = DockStyle.Left, Width = 5, BackColor = accentColor };
         var inner = new Panel
         {
             Dock = DockStyle.Fill,
@@ -588,31 +570,36 @@ public sealed class NodeDetailView : XtraUserControl
         return card;
     }
 
-    private async Task UpdateProgressAsync(ProgressStatus status)
+    private async Task OnProgressSelectionChangedAsync()
     {
-        if (_current is null)
+        if (_bindingProgress || _current is null)
             return;
 
-        var res = await _progressService.SetNodeProgressAsync(_current.Id, status);
-        _nav.ShowStatus(res.Message, !res.IsSuccess);
-        await LoadNodeAsync(_current.Id);
-    }
+        var target = _cmbProgress.SelectedIndex switch
+        {
+            0 => ProgressStatus.NotStarted,
+            1 => ProgressStatus.InProgress,
+            2 => ProgressStatus.Completed,
+            _ => _current.ProgressStatus
+        };
 
-    private async Task ResetProgressWithConfirmAsync()
-    {
-        if (_current is null)
+        if (target == _current.ProgressStatus)
             return;
 
-        if (XtraMessageBox.Show(
+        if (target == ProgressStatus.NotStarted &&
+            XtraMessageBox.Show(
                 "Bu düğüm için kayıtlı ilerleme durumunu 'Başlatılmadı' olarak sıfırlamak istiyor musunuz?",
                 "İlerlemeyi Sıfırla",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Question) != DialogResult.Yes)
         {
+            RenderDetail(_current);
             return;
         }
 
-        await UpdateProgressAsync(ProgressStatus.NotStarted);
+        var res = await _progressService.SetNodeProgressAsync(_current.Id, target);
+        _nav.ShowStatus(res.Message, !res.IsSuccess);
+        await LoadNodeAsync(_current.Id, markViewed: false);
     }
 
     private async Task ToggleBookmarkAsync()
@@ -622,7 +609,7 @@ public sealed class NodeDetailView : XtraUserControl
 
         var res = await _progressService.ToggleBookmarkAsync(_current.Id);
         _nav.ShowStatus(res.Message, !res.IsSuccess);
-        await LoadNodeAsync(_current.Id);
+        await LoadNodeAsync(_current.Id, markViewed: false);
     }
 
     private async Task SaveQuickNoteAsync()
@@ -641,7 +628,7 @@ public sealed class NodeDetailView : XtraUserControl
         {
             _txtQuickNoteTitle.Text = string.Empty;
             _txtQuickNoteBody.Text = string.Empty;
-            await LoadNodeAsync(_current.Id);
+            await LoadNodeAsync(_current.Id, markViewed: false);
         }
         else
         {

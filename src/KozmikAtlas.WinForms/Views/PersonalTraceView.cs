@@ -103,50 +103,71 @@ public sealed class PersonalTraceView : XtraUserControl
         _journalView.FocusedRowChanged += (_, _) => LoadFocusedJournalIntoEditor();
         rightSplit.Panel1.Controls.Add(_journalGrid);
 
-        // Editor panel
-        var editor = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10) };
+        // Editor panel (responsive TableLayoutPanel)
+        var editor = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 4,
+            Padding = new Padding(10)
+        };
+        editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 108));
+        editor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        editor.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        editor.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        editor.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        editor.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
 
-        var lblTitle = new LabelControl { Text = "Not Başlığı:", Location = new Point(10, 12) };
-        _txtNoteTitle.Location = new Point(110, 8);
-        _txtNoteTitle.Size = new Size(420, 26);
-        _txtNoteTitle.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        var lblTitle = new LabelControl { Text = "Not Başlığı:", Margin = new Padding(0, 7, 6, 0) };
+        _txtNoteTitle.Dock = DockStyle.Fill;
+        _txtNoteTitle.Margin = new Padding(0, 2, 0, 4);
 
-        var lblLink = new LabelControl { Text = "Bağlı Düğüm:", Location = new Point(10, 44) };
-        _lkpNode.Location = new Point(110, 40);
-        _lkpNode.Size = new Size(420, 26);
-        _lkpNode.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        var lblLink = new LabelControl { Text = "Bağlı Düğüm:", Margin = new Padding(0, 7, 6, 0) };
+        _lkpNode.Dock = DockStyle.Fill;
+        _lkpNode.Margin = new Padding(0, 2, 0, 4);
         _lkpNode.Properties.DisplayMember = "Title";
         _lkpNode.Properties.ValueMember = "Id";
         _lkpNode.Properties.NullText = "(İsteğe bağlı — genel keşif notu)";
         _lkpNode.Properties.ShowHeader = false;
 
-        var lblBody = new LabelControl { Text = "İçerik:", Location = new Point(10, 76) };
-        _txtNoteBody.Location = new Point(110, 74);
-        _txtNoteBody.Size = new Size(420, 110);
-        _txtNoteBody.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
+        var lblBody = new LabelControl { Text = "İçerik:", Margin = new Padding(0, 6, 6, 0) };
+        _txtNoteBody.Dock = DockStyle.Fill;
+        _txtNoteBody.Margin = new Padding(0, 2, 0, 6);
 
-        var btnNew = new SimpleButton { Text = "Yeni Not", Location = new Point(110, 194), Size = new Size(95, 28), Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
+        var btnRow = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            WrapContents = false,
+            Padding = new Padding(0, 4, 0, 0),
+            BackColor = Color.Transparent
+        };
+
+        var btnNew = new SimpleButton { Text = "Yeni Not", Size = new Size(95, 28), Margin = new Padding(0, 0, 8, 0) };
         btnNew.Click += (_, _) => ClearEditor();
 
-        var btnSave = new SimpleButton { Text = "Kaydet", Location = new Point(213, 194), Size = new Size(105, 28), Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
+        var btnSave = new SimpleButton { Text = "Kaydet", Size = new Size(105, 28), Margin = new Padding(0, 0, 8, 0) };
         btnSave.Appearance.BackColor = AtlasTheme.NavyPrimary;
         btnSave.Appearance.ForeColor = Color.White;
         btnSave.Appearance.Options.UseBackColor = true;
         btnSave.Appearance.Options.UseForeColor = true;
         btnSave.Click += async (_, _) => await SaveJournalAsync();
 
-        var btnDelete = new SimpleButton { Text = "Notu Sil", Location = new Point(326, 194), Size = new Size(95, 28), Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
+        var btnDelete = new SimpleButton { Text = "Notu Sil", Size = new Size(95, 28) };
         btnDelete.Appearance.BackColor = Color.FromArgb(185, 28, 28);
         btnDelete.Appearance.ForeColor = Color.White;
         btnDelete.Appearance.Options.UseBackColor = true;
         btnDelete.Appearance.Options.UseForeColor = true;
         btnDelete.Click += async (_, _) => await DeleteJournalAsync();
 
-        editor.Controls.AddRange(new Control[]
-        {
-            lblTitle, _txtNoteTitle, lblLink, _lkpNode, lblBody, _txtNoteBody,
-            btnNew, btnSave, btnDelete
-        });
+        btnRow.Controls.AddRange(new Control[] { btnNew, btnSave, btnDelete });
+
+        editor.Controls.Add(lblTitle, 0, 0);
+        editor.Controls.Add(_txtNoteTitle, 1, 0);
+        editor.Controls.Add(lblLink, 0, 1);
+        editor.Controls.Add(_lkpNode, 1, 1);
+        editor.Controls.Add(lblBody, 0, 2);
+        editor.Controls.Add(_txtNoteBody, 1, 2);
+        editor.Controls.Add(btnRow, 1, 3);
         rightSplit.Panel2.Controls.Add(editor);
 
         grpJournal.Controls.Add(rightSplit);

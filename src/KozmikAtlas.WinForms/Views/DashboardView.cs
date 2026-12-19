@@ -4,6 +4,7 @@ using DevExpress.XtraGrid.Views.Grid;
 using KozmikAtlas.Application.DTOs;
 using KozmikAtlas.Application.Services;
 using KozmikAtlas.Domain.Enums;
+using KozmikAtlas.WinForms.Controls;
 using KozmikAtlas.WinForms.Navigation;
 using KozmikAtlas.WinForms.Theme;
 
@@ -15,14 +16,9 @@ public sealed class DashboardView : XtraUserControl
     private readonly INavigationHost _nav;
 
     private readonly TableLayoutPanel _root = new();
-    private readonly PanelControl _hero = new();
-    private readonly TableLayoutPanel _personalRow = new();
-    private readonly PanelControl _continueCard = new();
-    private readonly PanelControl _sparkCard = new();
-    private readonly LabelControl _lblContinueTitle = new();
-    private readonly LabelControl _lblContinueMeta = new();
-    private readonly LabelControl _lblSparkTitle = new();
-    private readonly LabelControl _lblSparkMeta = new();
+    private readonly CosmicStarfieldBanner _hero = new();
+    private readonly LabelControl _lblHeroSub = new();
+    private readonly SimpleButton _btnContinue = new();
     private readonly TableLayoutPanel _domainCardsPanel = new();
     private readonly LabelControl _lblSelectedDomain = new();
     private readonly GridControl _questionsGrid = new();
@@ -30,7 +26,7 @@ public sealed class DashboardView : XtraUserControl
 
     private DomainKind? _activeDomain;
     private Guid? _continueNodeId;
-    private Guid? _sparkNodeId;
+    private Guid? _lastSparkNodeId;
     private IReadOnlyList<DomainOverviewDto> _lastOverviews = Array.Empty<DomainOverviewDto>();
 
     public DashboardView(ExplorationService explorationService, INavigationHost nav)
@@ -49,154 +45,90 @@ public sealed class DashboardView : XtraUserControl
 
         _root.Dock = DockStyle.Fill;
         _root.ColumnCount = 1;
-        _root.RowCount = 5;
-        _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 84));
+        _root.RowCount = 4;
+        _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 128));
         _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 162));
         _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        // Hero Banner
-        _hero.Dock = DockStyle.Top;
-        _hero.Height = 104;
-        _hero.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder;
-        _hero.Padding = new Padding(18, 12, 18, 12);
+        // 1. Animated Cosmic Starfield Hero Banner (replaces cramped double banner!)
+        _hero.Dock = DockStyle.Fill;
+        _hero.Padding = new Padding(22, 16, 22, 14);
 
         var lblHeroTitle = new LabelControl
         {
             Text = "✦ Bir Sorunun Peşine Düş",
-            Location = new Point(18, 14),
-            AutoSizeMode = LabelAutoSizeMode.Default
+            Location = new Point(22, 16),
+            BackColor = Color.Transparent
         };
-        lblHeroTitle.Appearance.Font = new Font("Segoe UI", 16.5f, FontStyle.Bold);
+        lblHeroTitle.Appearance.Font = new Font("Segoe UI", 17.5f, FontStyle.Bold);
         lblHeroTitle.Appearance.ForeColor = Color.White;
 
-        var lblHeroSub = new LabelControl
-        {
-            Text = "Dört büyük keşif alanından birini seç; bilinen olgular, bilimsel hipotezler ve açık sorular arasındaki farkı kaynaklarıyla incele.",
-            Location = new Point(18, 50),
-            AutoSizeMode = LabelAutoSizeMode.Default
-        };
-        lblHeroSub.Appearance.Font = AtlasTheme.BodyFont;
-        lblHeroSub.Appearance.ForeColor = Color.FromArgb(205, 222, 245);
+        _lblHeroSub.Text = "Dört büyük keşif alanından birini seç; bilinen olgular, bilimsel hipotezler ve açık sorular arasındaki farkı kaynaklarıyla keşfet.";
+        _lblHeroSub.Location = new Point(22, 52);
+        _lblHeroSub.BackColor = Color.Transparent;
+        _lblHeroSub.Appearance.Font = new Font("Segoe UI", 9.75f);
+        _lblHeroSub.Appearance.ForeColor = Color.FromArgb(205, 224, 248);
 
-        var heroBtns = new FlowLayoutPanel
+        var heroActions = new FlowLayoutPanel
         {
-            Dock = DockStyle.Right,
-            Width = 530,
-            FlowDirection = FlowDirection.RightToLeft,
+            Location = new Point(20, 82),
+            Size = new Size(760, 36),
             WrapContents = false,
-            Padding = new Padding(0, 26, 12, 0),
             BackColor = Color.Transparent
         };
 
-        var btnQuickAi = CreateHeroButton("✦ AI Rehberi", Color.FromArgb(79, 70, 229), async () => await _nav.OpenAiGuideAsync());
-        var btnQuickCompare = CreateHeroButton("⇄ Hipotez Karşılaştır", Color.FromArgb(180, 83, 9), async () => await _nav.OpenHypothesisCompareAsync());
-        var btnQuickMap = CreateHeroButton("◎ 2B Bilgi Haritası", Color.FromArgb(13, 122, 122), async () => await _nav.OpenMapAsync(_activeDomain));
-
-        heroBtns.Controls.AddRange(new Control[] { btnQuickAi, btnQuickCompare, btnQuickMap });
-        _hero.Controls.AddRange(new Control[] { heroBtns, lblHeroTitle, lblHeroSub });
-
-        // Personalized Row: Continue Exploring + Curiosity Spark
-        _personalRow.Dock = DockStyle.Fill;
-        _personalRow.ColumnCount = 2;
-        _personalRow.RowCount = 1;
-        _personalRow.Padding = new Padding(0, 8, 0, 0);
-        _personalRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        _personalRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-
-        // Left: Continue Exploring Card
-        _continueCard.Dock = DockStyle.Fill;
-        _continueCard.Margin = new Padding(0, 0, 6, 0);
-        _continueCard.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.Simple;
-        var contStripe = new Panel { Dock = DockStyle.Left, Width = 5, BackColor = Color.FromArgb(4, 120, 87) };
-        var lblContHead = new LabelControl { Text = "▶ KALDIĞIN YERDEN DEVAM ET", Location = new Point(16, 8) };
-        lblContHead.Appearance.Font = new Font("Segoe UI", 8.25f, FontStyle.Bold);
-        lblContHead.Appearance.ForeColor = AtlasTheme.EvidenceColor;
-
-        _lblContinueTitle.Location = new Point(16, 26);
-        _lblContinueTitle.Appearance.Font = new Font("Segoe UI", 10.5f, FontStyle.Bold);
-        _lblContinueTitle.Text = "Keşfe başlamak için bir soru hazır";
-
-        _lblContinueMeta.Location = new Point(16, 48);
-        _lblContinueMeta.Appearance.Font = AtlasTheme.CaptionFont;
-
-        var btnContinue = new SimpleButton
-        {
-            Text = "Devam Et →",
-            Size = new Size(105, 30),
-            Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(_continueCard.Width - 118, 22)
-        };
-        btnContinue.Appearance.BackColor = Color.FromArgb(4, 120, 87);
-        btnContinue.Appearance.ForeColor = Color.White;
-        btnContinue.Appearance.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
-        btnContinue.Appearance.Options.UseBackColor = true;
-        btnContinue.Appearance.Options.UseForeColor = true;
-        btnContinue.Click += async (_, _) =>
+        _btnContinue.Text = "▶ Kaldığın Yerden Devam Et";
+        _btnContinue.Size = new Size(215, 32);
+        _btnContinue.Margin = new Padding(0, 0, 10, 0);
+        _btnContinue.Appearance.BackColor = Color.FromArgb(13, 148, 136);
+        _btnContinue.Appearance.ForeColor = Color.White;
+        _btnContinue.Appearance.Font = AtlasTheme.BoldBodyFont;
+        _btnContinue.Appearance.Options.UseBackColor = true;
+        _btnContinue.Appearance.Options.UseForeColor = true;
+        _btnContinue.Click += async (_, _) =>
         {
             if (_continueNodeId.HasValue)
                 await _nav.OpenNodeDetailAsync(_continueNodeId.Value);
         };
-        _continueCard.Controls.AddRange(new Control[] { btnContinue, _lblContinueMeta, _lblContinueTitle, lblContHead, contStripe });
 
-        // Right: Curiosity Spark Card
-        _sparkCard.Dock = DockStyle.Fill;
-        _sparkCard.Margin = new Padding(6, 0, 0, 0);
-        _sparkCard.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.Simple;
-        var sparkStripe = new Panel { Dock = DockStyle.Left, Width = 5, BackColor = Color.FromArgb(180, 83, 9) };
-        var lblSparkHead = new LabelControl { Text = "✦ MERAK KIVILCIMI (ÖNERİLEN BÜYÜK SORU / HİPOTEZ)", Location = new Point(16, 8) };
-        lblSparkHead.Appearance.Font = new Font("Segoe UI", 8.25f, FontStyle.Bold);
-        lblSparkHead.Appearance.ForeColor = AtlasTheme.HypothesisColor;
-
-        _lblSparkTitle.Location = new Point(16, 26);
-        _lblSparkTitle.Appearance.Font = new Font("Segoe UI", 10.5f, FontStyle.Bold);
-        _lblSparkTitle.Text = "-";
-
-        _lblSparkMeta.Location = new Point(16, 48);
-        _lblSparkMeta.Appearance.Font = AtlasTheme.CaptionFont;
-
-        var btnNewSpark = new SimpleButton
+        var btnSpark = new SimpleButton
         {
-            Text = "↻",
-            ToolTip = "Başka bir merak kıvılcımı öner",
-            Size = new Size(34, 30),
-            Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(_sparkCard.Width - 148, 22)
+            Text = "✦ Merak Kıvılcımı (Sürpriz Soru)",
+            Size = new Size(228, 32),
+            Margin = new Padding(0, 0, 10, 0)
         };
-        btnNewSpark.Click += async (_, _) => await RefreshSparkAsync();
+        btnSpark.Appearance.BackColor = Color.FromArgb(180, 83, 9);
+        btnSpark.Appearance.ForeColor = Color.White;
+        btnSpark.Appearance.Font = AtlasTheme.BoldBodyFont;
+        btnSpark.Appearance.Options.UseBackColor = true;
+        btnSpark.Appearance.Options.UseForeColor = true;
+        btnSpark.Click += async (_, _) => await OpenCuriositySparkAsync();
 
-        var btnOpenSpark = new SimpleButton
+        var btnQuickMap = new SimpleButton
         {
-            Text = "Keşfet →",
-            Size = new Size(96, 30),
-            Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(_sparkCard.Width - 108, 22)
+            Text = "◎ 2B Haritayı Aç",
+            Size = new Size(148, 32)
         };
-        btnOpenSpark.Appearance.BackColor = Color.FromArgb(180, 83, 9);
-        btnOpenSpark.Appearance.ForeColor = Color.White;
-        btnOpenSpark.Appearance.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
-        btnOpenSpark.Appearance.Options.UseBackColor = true;
-        btnOpenSpark.Appearance.Options.UseForeColor = true;
-        btnOpenSpark.Click += async (_, _) =>
-        {
-            if (_sparkNodeId.HasValue)
-                await _nav.OpenNodeDetailAsync(_sparkNodeId.Value);
-        };
-        _sparkCard.Controls.AddRange(new Control[] { btnOpenSpark, btnNewSpark, _lblSparkMeta, _lblSparkTitle, lblSparkHead, sparkStripe });
+        btnQuickMap.Appearance.BackColor = Color.FromArgb(67, 56, 202);
+        btnQuickMap.Appearance.ForeColor = Color.White;
+        btnQuickMap.Appearance.Font = AtlasTheme.BoldBodyFont;
+        btnQuickMap.Appearance.Options.UseBackColor = true;
+        btnQuickMap.Appearance.Options.UseForeColor = true;
+        btnQuickMap.Click += async (_, _) => await _nav.OpenMapAsync(_activeDomain);
 
-        _personalRow.Controls.Add(_continueCard, 0, 0);
-        _personalRow.Controls.Add(_sparkCard, 1, 0);
+        heroActions.Controls.AddRange(new Control[] { _btnContinue, btnSpark, btnQuickMap });
+        _hero.Controls.AddRange(new Control[] { lblHeroTitle, _lblHeroSub, heroActions });
 
-        // 4 Domain Cards Row
+        // 2. Four Interactive Domain Cards
         _domainCardsPanel.Dock = DockStyle.Fill;
         _domainCardsPanel.ColumnCount = 4;
         _domainCardsPanel.RowCount = 1;
-        _domainCardsPanel.Padding = new Padding(0, 12, 0, 8);
+        _domainCardsPanel.Padding = new Padding(0, 14, 0, 10);
         for (var i = 0; i < 4; i++)
             _domainCardsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
 
-        // Section Header for Starting Questions
+        // 3. Questions Section Header
         var headerBar = new Panel { Dock = DockStyle.Top, Height = 38, BackColor = Color.Transparent };
         _lblSelectedDomain.Text = "Başlangıç Soruları — Tüm Alanlar";
         _lblSelectedDomain.Location = new Point(2, 8);
@@ -225,11 +157,7 @@ public sealed class DashboardView : XtraUserControl
         btnOpenSelected.Appearance.Options.UseForeColor = true;
         btnOpenSelected.Click += async (_, _) => await OpenFocusedQuestionAsync();
 
-        var btnShowAll = new SimpleButton
-        {
-            Text = "Tüm Alanları Göster",
-            Size = new Size(145, 28)
-        };
+        var btnShowAll = new SimpleButton { Text = "Tüm Alanlar", Size = new Size(105, 28) };
         btnShowAll.Click += async (_, _) =>
         {
             _activeDomain = null;
@@ -239,7 +167,7 @@ public sealed class DashboardView : XtraUserControl
         rightHeaderFlow.Controls.AddRange(new Control[] { btnOpenSelected, btnShowAll });
         headerBar.Controls.AddRange(new Control[] { rightHeaderFlow, _lblSelectedDomain });
 
-        // Questions Grid
+        // 4. Spacious Questions Grid
         _questionsGrid.Dock = DockStyle.Fill;
         _questionsGrid.MainView = _questionsView;
         _questionsGrid.ViewCollection.Add(_questionsView);
@@ -248,55 +176,39 @@ public sealed class DashboardView : XtraUserControl
         _questionsView.OptionsView.ShowGroupPanel = false;
         _questionsView.OptionsView.EnableAppearanceEvenRow = true;
         _questionsView.OptionsSelection.EnableAppearanceFocusedCell = false;
-        _questionsView.RowHeight = 32;
+        _questionsView.RowHeight = 34;
         _questionsView.DoubleClick += async (_, _) => await OpenFocusedQuestionAsync();
+        _questionsView.RowCellStyle += (_, e) =>
+        {
+            if (e.Column.FieldName == "İlerleme" && e.CellValue is string s)
+            {
+                if (s == "Tamamlandı")
+                {
+                    e.Appearance.ForeColor = AtlasTheme.EvidenceColor;
+                    e.Appearance.Font = AtlasTheme.BoldBodyFont;
+                }
+                else if (s == "Sürüyor")
+                {
+                    e.Appearance.ForeColor = AtlasTheme.ConceptColor;
+                    e.Appearance.Font = AtlasTheme.BoldBodyFont;
+                }
+            }
+        };
 
         _root.Controls.Add(_hero, 0, 0);
-        _root.Controls.Add(_personalRow, 0, 1);
-        _root.Controls.Add(_domainCardsPanel, 0, 2);
-        _root.Controls.Add(headerBar, 0, 3);
-        _root.Controls.Add(_questionsGrid, 0, 4);
+        _root.Controls.Add(_domainCardsPanel, 0, 1);
+        _root.Controls.Add(headerBar, 0, 2);
+        _root.Controls.Add(_questionsGrid, 0, 3);
 
         Controls.Add(_root);
-    }
-
-    private static SimpleButton CreateHeroButton(string text, Color bg, Func<Task> onClick)
-    {
-        var btn = new SimpleButton
-        {
-            Text = text,
-            Size = new Size(162, 36),
-            Margin = new Padding(8, 0, 0, 0)
-        };
-        btn.Appearance.BackColor = bg;
-        btn.Appearance.ForeColor = Color.White;
-        btn.Appearance.Font = AtlasTheme.BoldBodyFont;
-        btn.Appearance.Options.UseBackColor = true;
-        btn.Appearance.Options.UseForeColor = true;
-        btn.Click += async (_, _) => await onClick();
-        return btn;
     }
 
     private void ApplyThemeColors()
     {
         BackColor = AtlasTheme.SurfaceBg;
         _root.BackColor = AtlasTheme.SurfaceBg;
-        _personalRow.BackColor = AtlasTheme.SurfaceBg;
-        _hero.Appearance.BackColor = AtlasTheme.NavyPrimary;
-        _hero.Appearance.Options.UseBackColor = true;
-        _continueCard.Appearance.BackColor = AtlasTheme.CardBg;
-        _continueCard.Appearance.BorderColor = AtlasTheme.BorderMuted;
-        _continueCard.Appearance.Options.UseBackColor = true;
-        _continueCard.Appearance.Options.UseBorderColor = true;
-        _sparkCard.Appearance.BackColor = AtlasTheme.CardBg;
-        _sparkCard.Appearance.BorderColor = AtlasTheme.BorderMuted;
-        _sparkCard.Appearance.Options.UseBackColor = true;
-        _sparkCard.Appearance.Options.UseBorderColor = true;
-        _lblContinueTitle.Appearance.ForeColor = AtlasTheme.TextPrimary;
-        _lblContinueMeta.Appearance.ForeColor = AtlasTheme.TextMuted;
-        _lblSparkTitle.Appearance.ForeColor = AtlasTheme.TextPrimary;
-        _lblSparkMeta.Appearance.ForeColor = AtlasTheme.TextMuted;
         _lblSelectedDomain.Appearance.ForeColor = AtlasTheme.TextPrimary;
+        _hero.Invalidate();
 
         if (_lastOverviews.Count > 0)
             BuildDomainCards(_lastOverviews);
@@ -306,37 +218,28 @@ public sealed class DashboardView : XtraUserControl
     {
         _lastOverviews = await _explorationService.GetDomainOverviewsAsync();
         BuildDomainCards(_lastOverviews);
-        await RefreshPersonalizedCardsAsync();
-        await LoadStartingQuestionsAsync();
-    }
 
-    private async Task RefreshPersonalizedCardsAsync()
-    {
         var cont = await _explorationService.GetContinueExploringAsync();
         if (cont is not null)
         {
             _continueNodeId = cont.Id;
-            _lblContinueTitle.Text = Truncate(cont.Title, 52);
-            _lblContinueMeta.Text = $"{cont.DomainName} • {cont.NodeTypeName} • Durum: {cont.ProgressStatus.ToDisplayName()}";
+            var shortTitle = cont.Title.Length <= 58 ? cont.Title : cont.Title[..57] + "…";
+            _lblHeroSub.Text = $"Sıradaki keşif: \"{shortTitle}\"  ({cont.DomainName} • {cont.ProgressStatus.ToDisplayName()})";
         }
 
-        if (!_sparkNodeId.HasValue)
-            await RefreshSparkAsync();
+        await LoadStartingQuestionsAsync();
     }
 
-    private async Task RefreshSparkAsync()
+    private async Task OpenCuriositySparkAsync()
     {
-        var spark = await _explorationService.GetCuriositySparkAsync(_sparkNodeId);
-        if (spark is not null)
-        {
-            _sparkNodeId = spark.Id;
-            _lblSparkTitle.Text = Truncate(spark.Title, 50);
-            _lblSparkMeta.Text = $"{spark.DomainName} • {spark.NodeTypeName} • Zorluk: {spark.DifficultyName}";
-        }
-    }
+        var spark = await _explorationService.GetCuriositySparkAsync(_lastSparkNodeId);
+        if (spark is null)
+            return;
 
-    private static string Truncate(string value, int maxLen) =>
-        value.Length <= maxLen ? value : value[..(maxLen - 1)] + "…";
+        _lastSparkNodeId = spark.Id;
+        _nav.ShowStatus($"✦ Merak Kıvılcımı açıldı: {spark.Title}");
+        await _nav.OpenNodeDetailAsync(spark.Id);
+    }
 
     private void BuildDomainCards(IReadOnlyList<DomainOverviewDto> overviews)
     {
@@ -360,7 +263,7 @@ public sealed class DashboardView : XtraUserControl
             var card = new PanelControl
             {
                 Dock = DockStyle.Fill,
-                Margin = new Padding(i == 0 ? 0 : 6, 0, i == overviews.Count - 1 ? 0 : 6, 0),
+                Margin = new Padding(i == 0 ? 0 : 7, 0, i == overviews.Count - 1 ? 0 : 7, 0),
                 BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.Simple,
                 Cursor = Cursors.Hand
             };
@@ -370,32 +273,35 @@ public sealed class DashboardView : XtraUserControl
             card.Appearance.Options.UseBorderColor = true;
 
             var topStripe = new Panel { Dock = DockStyle.Top, Height = isSelected ? 6 : 4, BackColor = accent };
+            var inner = new Panel { Dock = DockStyle.Fill, Padding = new Padding(14, 10, 14, 10), BackColor = Color.Transparent };
 
             var lblTitle = new LabelControl
             {
                 Text = $"{icon} {ov.DisplayName}",
-                Location = new Point(12, 14),
-                AutoSizeMode = LabelAutoSizeMode.Default
+                Dock = DockStyle.Top,
+                AutoSizeMode = LabelAutoSizeMode.Vertical
             };
-            lblTitle.Appearance.Font = new Font("Segoe UI", 12f, FontStyle.Bold);
+            lblTitle.Appearance.Font = new Font("Segoe UI", 11.5f, FontStyle.Bold);
             lblTitle.Appearance.ForeColor = accent;
 
             var lblTag = new LabelControl
             {
                 Text = ov.Tagline,
-                Location = new Point(12, 42),
-                AutoSizeMode = LabelAutoSizeMode.Vertical,
-                Size = new Size(220, 42)
+                Dock = DockStyle.Fill,
+                Padding = new Padding(0, 4, 0, 4),
+                AutoSizeMode = LabelAutoSizeMode.None
             };
             lblTag.Appearance.Font = AtlasTheme.CaptionFont;
             lblTag.Appearance.ForeColor = AtlasTheme.TextMuted;
             lblTag.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
+            lblTag.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Top;
 
             var lblStats = new LabelControl
             {
                 Text = $"{ov.QuestionCount} soru • {ov.TotalNodes} düğüm • {ov.CompletedCount} tamamlandı",
-                Location = new Point(12, 92),
-                AutoSizeMode = LabelAutoSizeMode.Default
+                Dock = DockStyle.Bottom,
+                Padding = new Padding(0, 2, 0, 4),
+                AutoSizeMode = LabelAutoSizeMode.Vertical
             };
             lblStats.Appearance.Font = new Font("Segoe UI", 8.25f, FontStyle.Bold);
             lblStats.Appearance.ForeColor = AtlasTheme.TextPrimary;
@@ -403,9 +309,8 @@ public sealed class DashboardView : XtraUserControl
             var pct = ov.TotalNodes == 0 ? 0 : (int)Math.Round(ov.CompletedCount * 100.0 / ov.TotalNodes);
             var bar = new ProgressBarControl
             {
-                Location = new Point(12, 114),
-                Size = new Size(card.Width - 24, 16),
-                Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom,
+                Dock = DockStyle.Bottom,
+                Height = 16,
                 EditValue = pct
             };
             bar.Properties.Maximum = 100;
@@ -414,20 +319,36 @@ public sealed class DashboardView : XtraUserControl
             bar.Properties.StartColor = accent;
             bar.Properties.EndColor = accent;
 
+            // Smooth hover highlight feedback
+            void SetHover(bool hovering)
+            {
+                if (isSelected)
+                    return;
+                card.Appearance.BorderColor = hovering ? accent : AtlasTheme.BorderMuted;
+                card.Appearance.BackColor = hovering ? AtlasTheme.CardAltBg : AtlasTheme.CardBg;
+                topStripe.Height = hovering ? 6 : 4;
+            }
+
             async void SelectDomain(object? s, EventArgs e)
             {
                 _activeDomain = ov.Domain;
                 await RefreshDataAsync();
-                _nav.ShowStatus($"'{ov.DisplayName}' alanı seçildi. Sorulardan birine çift tıklayarak keşfe başlayabilirsiniz.");
+                _nav.ShowStatus($"'{ov.DisplayName}' alanı filtrelendi. Bir soruya çift tıklayarak ayrıntısına geçebilirsiniz.");
             }
 
-            card.Click += SelectDomain;
-            lblTitle.Click += SelectDomain;
-            lblTag.Click += SelectDomain;
-            lblStats.Click += SelectDomain;
-            bar.Click += SelectDomain;
+            foreach (Control ctrl in new Control[] { card, inner, lblTitle, lblTag, lblStats, bar })
+            {
+                ctrl.Click += SelectDomain;
+                ctrl.MouseEnter += (_, _) => SetHover(true);
+                ctrl.MouseLeave += (_, _) => SetHover(false);
+            }
 
-            card.Controls.AddRange(new Control[] { bar, lblStats, lblTag, lblTitle, topStripe });
+            inner.Controls.Add(lblTag);
+            inner.Controls.Add(lblTitle);
+            inner.Controls.Add(lblStats);
+            inner.Controls.Add(bar);
+            card.Controls.Add(inner);
+            card.Controls.Add(topStripe);
             _domainCardsPanel.Controls.Add(card, i, 0);
         }
 
@@ -459,7 +380,7 @@ public sealed class DashboardView : XtraUserControl
         if (_questionsView.Columns["Alan"] is { } c1) { c1.Width = 125; c1.MaxWidth = 160; }
         if (_questionsView.Columns["Soru"] is { } c2) { c2.Width = 310; }
         if (_questionsView.Columns["Zorluk"] is { } c3) { c3.Width = 85; c3.MaxWidth = 100; }
-        if (_questionsView.Columns["İlerleme"] is { } c4) { c4.Width = 95; c4.MaxWidth = 115; }
+        if (_questionsView.Columns["İlerleme"] is { } c4) { c4.Width = 98; c4.MaxWidth = 115; }
         if (_questionsView.Columns["Yerİmi"] is { } c5) { c5.Caption = "★"; c5.Width = 36; c5.MaxWidth = 42; }
         if (_questionsView.Columns["Özet"] is { } c6) { c6.Width = 420; }
     }
