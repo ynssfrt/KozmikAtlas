@@ -65,10 +65,10 @@ public sealed class TimelineAndScaleView : XtraUserControl
 
         var tabs = new XtraTabControl { Dock = DockStyle.Fill };
 
-        var tabTime = new XtraTabPage { Text = "⏳ Kozmik Zaman Çizelgesi (t = 0 → Uzak Gelecek)" };
+        var tabTime = new XtraTabPage { Text = "⏳   Kozmik Zaman Çizelgesi (t = 0 → Uzak Gelecek)" };
         BuildTimelineTab(tabTime);
 
-        var tabScale = new XtraTabPage { Text = "🔭 Kozmik Ölçek Gezgini (10⁻³⁵ m → 10²⁶ m)" };
+        var tabScale = new XtraTabPage { Text = "🔭   Kozmik Ölçek Gezgini (10⁻³⁵ m → 10²⁶ m)" };
         BuildScaleTab(tabScale);
 
         tabs.TabPages.AddRange(new[] { tabTime, tabScale });
@@ -406,7 +406,7 @@ public sealed class TimelineAndScaleView : XtraUserControl
             var e = _epochs[index];
             _timelineRibbon.SetSelectedIndex(index);
             _timeView.FocusedRowHandle = index;
-            _lblTimeCurrent.Text = $"⏳ Çağ {e.Order}/{_epochs.Count}: {e.TimeLabel} — {e.Title}";
+            _lblTimeCurrent.Text = $"⏳   Çağ {e.Order}/{_epochs.Count}: {e.TimeLabel} — {e.Title}";
             _lblEpochBadge.Text = $"{e.TimeLabel}  •  {e.DomainName.ToUpperInvariant()}";
             _lblEpochBadge.Appearance.ForeColor = AtlasTheme.GetDomainColor(e.PrimaryDomain);
             _lblEpochTitle.Text = e.Title;
@@ -432,7 +432,7 @@ public sealed class TimelineAndScaleView : XtraUserControl
             var s = _scales[index];
             _trkScale.Value = index;
             _scaleView.FocusedRowHandle = index;
-            _lblScaleCurrent.Text = $"🔭 Ölçek {s.Order}/{_scales.Count}: {s.ScaleLabel} — {s.Title}";
+            _lblScaleCurrent.Text = $"🔭   Ölçek {s.Order}/{_scales.Count}: {s.ScaleLabel} — {s.Title}";
             _scaleVisualizer.SetScale(s.ExponentMeters, s.ScaleLabel, s.Title, AtlasTheme.GetDomainColor(s.PrimaryDomain));
             _lblScaleTitle.Text = $"{s.Title} ({s.DomainName})";
             _lblScaleSummary.Text = s.Summary;

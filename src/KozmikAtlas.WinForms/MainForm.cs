@@ -170,7 +170,7 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
             BackColor = Color.Transparent
         };
 
-        var btnBackupProfile = CreateHeaderButton("💾 Yedek & Profil", 132, Color.FromArgb(30, 46, 76), async () => await OpenBackupAndProfileDialogAsync());
+        var btnBackupProfile = CreateHeaderButton("💾  Yedek & Profil", 136, Color.FromArgb(30, 46, 76), async () => await OpenBackupAndProfileDialogAsync());
         var btnAiSettings = CreateHeaderButton("⚙ Gemini AI", 118, Color.FromArgb(13, 122, 122), () =>
         {
             using var dlg = new AiSettingsDialog(_atlas.Settings, _atlas.AiGenerator);
@@ -212,7 +212,7 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
         var grpExplore = CreateNavGroup("KEŞFET");
         AddNavItem(grpExplore, "✦ Keşif Ana Ekranı", async () => await OpenDashboardAsync());
         AddNavItem(grpExplore, "◎ 2B Bilgi Haritası", async () => await OpenMapAsync(DomainKind.Evren));
-        AddNavItem(grpExplore, "⏳ Zaman ve Ölçek", async () => await OpenTimelineAndScaleAsync());
+        AddNavItem(grpExplore, "⏳   Zaman ve Ölçek", async () => await OpenTimelineAndScaleAsync());
         AddNavItem(grpExplore, "⌕ Arama ve Arşiv", async () => await OpenSearchAsync());
 
         var grpJourney = CreateNavGroup("YOLCULUĞUM");
