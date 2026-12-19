@@ -13,16 +13,23 @@ namespace KozmikAtlas.WinForms;
 
 public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
 {
+    private const int SidebarExpandedWidth = 228;
+
     private readonly IAtlasFacade _atlas;
     private readonly TransitionManager _transitionManager = new();
+    private readonly System.Windows.Forms.Timer _sidebarAnimTimer = new() { Interval = 14 };
 
     private readonly Panel _topBar = new();
     private readonly Panel _statusBar = new();
     private readonly AccordionControl _sidebar = new();
     private readonly Panel _contentHost = new();
+    private readonly SimpleButton _btnSidebarToggle = new();
     private readonly TextEdit _txtQuickSearch = new();
     private readonly SimpleButton _btnThemeToggle = new();
     private readonly LabelControl _lblStatus = new();
+
+    private bool _isSidebarExpanded = true;
+    private int _sidebarTargetWidth = SidebarExpandedWidth;
 
     private readonly DashboardView _dashboardView;
     private readonly SearchExplorerView _searchView;
@@ -57,6 +64,7 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
 
         InitializeShell();
         ConfigureTransitions();
+        _sidebarAnimTimer.Tick += OnSidebarAnimTick;
 
         AtlasTheme.ThemeChanged += ApplyShellTheme;
         _atlas.Events.Subscribe(this);
@@ -64,6 +72,8 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
         {
             AtlasTheme.ThemeChanged -= ApplyShellTheme;
             _atlas.Events.Unsubscribe(this);
+            _sidebarAnimTimer.Stop();
+            _sidebarAnimTimer.Dispose();
             _transitionManager.Dispose();
         };
 
@@ -107,12 +117,33 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
         // Clean Top Bar
         _topBar.Dock = DockStyle.Top;
         _topBar.Height = 56;
-        _topBar.Padding = new Padding(16, 10, 14, 10);
+        _topBar.Padding = new Padding(12, 10, 14, 10);
+
+        var topLeft = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Left,
+            AutoSize = true,
+            WrapContents = false,
+            Padding = new Padding(0, 2, 0, 0),
+            BackColor = Color.Transparent
+        };
+
+        _btnSidebarToggle.Text = "☰";
+        _btnSidebarToggle.Size = new Size(34, 32);
+        _btnSidebarToggle.Margin = new Padding(0, 0, 10, 0);
+        _btnSidebarToggle.Cursor = Cursors.Hand;
+        _btnSidebarToggle.ToolTip = "Yan paneli aç / kapat (Ctrl+Y)";
+        _btnSidebarToggle.Appearance.BackColor = Color.FromArgb(30, 48, 82);
+        _btnSidebarToggle.Appearance.ForeColor = Color.White;
+        _btnSidebarToggle.Appearance.Font = new Font("Segoe UI", 11.5f, FontStyle.Bold);
+        _btnSidebarToggle.Appearance.Options.UseBackColor = true;
+        _btnSidebarToggle.Appearance.Options.UseForeColor = true;
+        _btnSidebarToggle.Click += (_, _) => ToggleSidebar();
 
         var lblBrand = new LabelControl
         {
             Text = "✦ KOZMİK ATLAS",
-            Location = new Point(16, 15),
+            Margin = new Padding(0, 4, 10, 0),
             Cursor = Cursors.Hand
         };
         lblBrand.Appearance.Font = new Font("Segoe UI", 13.5f, FontStyle.Bold);
@@ -122,10 +153,12 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
         var lblSubtitle = new LabelControl
         {
             Text = "Büyük sorulara kişisel keşif rehberi",
-            Location = new Point(185, 20)
+            Margin = new Padding(0, 9, 0, 0)
         };
         lblSubtitle.Appearance.Font = AtlasTheme.CaptionFont;
         lblSubtitle.Appearance.ForeColor = Color.FromArgb(165, 195, 225);
+
+        topLeft.Controls.AddRange(new Control[] { _btnSidebarToggle, lblBrand, lblSubtitle });
 
         var topRight = new FlowLayoutPanel
         {
@@ -168,11 +201,11 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
         };
 
         topRight.Controls.AddRange(new Control[] { btnBackupProfile, btnAiSettings, _btnThemeToggle, _txtQuickSearch });
-        _topBar.Controls.AddRange(new Control[] { topRight, lblBrand, lblSubtitle });
+        _topBar.Controls.AddRange(new Control[] { topRight, topLeft });
 
-        // Streamlined Left Sidebar (3 clean groups, zero dead-end entries!)
+        // Streamlined Left Sidebar (collapsible via ☰ or Ctrl+Y)
         _sidebar.Dock = DockStyle.Left;
-        _sidebar.Width = 228;
+        _sidebar.Width = SidebarExpandedWidth;
         _sidebar.ScrollBarMode = ScrollBarMode.Auto;
         _sidebar.AllowItemSelection = true;
 
@@ -201,7 +234,7 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
         _statusBar.Padding = new Padding(12, 4, 12, 4);
         _lblStatus.Dock = DockStyle.Fill;
         _lblStatus.Appearance.Font = AtlasTheme.CaptionFont;
-        _lblStatus.Text = "Hazır • Kısayollar: Ctrl+K Ara | Ctrl+M Harita | Ctrl+T Tema | F1 Yardım";
+        _lblStatus.Text = "Hazır • Kısayollar: Ctrl+Y Yan Panel | Ctrl+K Ara | Ctrl+M Harita | Ctrl+T Tema | F1 Yardım";
         _statusBar.Controls.Add(_lblStatus);
 
         // Content Host
@@ -247,6 +280,57 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
         var current = await _atlas.Settings.LoadAiSettingsAsync();
         await _atlas.Settings.SaveAiSettingsAsync(current with { IsDarkTheme = nextDark });
         ShowStatus(nextDark ? "Koyu Kozmik tema etkinleştirildi." : "Açık tema etkinleştirildi.");
+    }
+
+    public void ToggleSidebar()
+    {
+        _isSidebarExpanded = !_isSidebarExpanded;
+        _sidebarTargetWidth = _isSidebarExpanded ? SidebarExpandedWidth : 0;
+
+        if (_isSidebarExpanded)
+        {
+            _btnSidebarToggle.Text = "☰";
+            _btnSidebarToggle.ToolTip = "Yan paneli kapat (Ctrl+Y)";
+            if (!_sidebar.Visible)
+            {
+                _sidebar.Width = 0;
+                _sidebar.Visible = true;
+            }
+        }
+        else
+        {
+            _btnSidebarToggle.Text = "☰";
+            _btnSidebarToggle.ToolTip = "Yan paneli aç (Ctrl+Y)";
+        }
+
+        if (!IsHandleCreated || !Visible)
+        {
+            _sidebarAnimTimer.Stop();
+            _sidebar.Width = _sidebarTargetWidth;
+            _sidebar.Visible = _isSidebarExpanded;
+        }
+        else
+        {
+            _sidebarAnimTimer.Start();
+        }
+
+        ShowStatus(_isSidebarExpanded ? "Yan menü açıldı." : "Yan menü kapatıldı (tekrar açmak için ☰ veya Ctrl+Y).");
+    }
+
+    private void OnSidebarAnimTick(object? sender, EventArgs e)
+    {
+        var diff = _sidebarTargetWidth - _sidebar.Width;
+        if (Math.Abs(diff) <= 14)
+        {
+            _sidebar.Width = _sidebarTargetWidth;
+            if (_sidebarTargetWidth == 0)
+                _sidebar.Visible = false;
+            _sidebarAnimTimer.Stop();
+            return;
+        }
+
+        var step = Math.Sign(diff) * Math.Max(14, (int)Math.Ceiling(Math.Abs(diff) * 0.36));
+        _sidebar.Width = Math.Clamp(_sidebar.Width + step, 0, SidebarExpandedWidth);
     }
 
     private static AccordionControlElement CreateNavGroup(string text)
@@ -432,6 +516,9 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
             case Keys.Control | Keys.T:
                 _ = ToggleThemeAsync();
                 return true;
+            case Keys.Control | Keys.Y:
+                ToggleSidebar();
+                return true;
             case Keys.Control | Keys.B:
                 _ = OpenBackupAndProfileDialogAsync();
                 return true;
@@ -445,6 +532,7 @@ public sealed class MainForm : XtraForm, INavigationHost, IExplorationObserver
             case Keys.F1:
                 XtraMessageBox.Show(
                     "Kozmik Atlas Klavye Kısayolları:\n\n" +
+                    "• Ctrl + Y : Sol yan paneli aç / kapat\n" +
                     "• Ctrl + K : Hızlı arama kutusuna odaklan\n" +
                     "• Ctrl + D : Keşif Ana Ekranı\n" +
                     "• Ctrl + M : 2B Bilgi Haritası\n" +

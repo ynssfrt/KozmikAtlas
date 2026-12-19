@@ -209,11 +209,12 @@ public sealed class AtlasMapView : XtraUserControl
         _legendBar.Padding = new Padding(10, 6, 10, 4);
         RebuildLegendBar();
 
-        // Main Split: DiagramControl (Left) + Inspector Panel (Right)
+        // Main Split: DiagramControl (Left) + Collapsible Inspector Panel (Right)
         var body = new SplitContainerControl
         {
             Dock = DockStyle.Fill,
             FixedPanel = SplitFixedPanel.Panel2,
+            CollapsePanel = SplitCollapsePanel.Panel2,
             SplitterPosition = 815
         };
 
