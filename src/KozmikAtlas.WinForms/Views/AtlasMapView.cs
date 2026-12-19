@@ -31,6 +31,10 @@ public sealed class AtlasMapView : XtraUserControl
     private readonly CheckEdit _chkShowE = new();
     private readonly DiagramControl _diagram = new();
     private readonly LabelControl _lblMapStats = new();
+    private readonly Panel _canvasNavBar = new();
+    private readonly SimpleButton _btnPanToggle = new();
+    private readonly TrackBarControl _trkZoom = new();
+    private readonly LabelControl _lblZoomPct = new();
 
     // Right inspector
     private readonly LabelControl _lblInspType = new();
@@ -47,6 +51,8 @@ public sealed class AtlasMapView : XtraUserControl
     private Guid? _selectedNodeId;
     private bool _populatingNeighbors;
     private bool _suppressReload;
+    private bool _syncingZoom;
+    private bool _isPanMode;
     private MapGraphDto? _currentGraph;
     private MapGraphDto? _visibleGraph;
     private Dictionary<Guid, MapNodeDto> _visibleNodesById = new();
@@ -126,14 +132,17 @@ public sealed class AtlasMapView : XtraUserControl
             await ReloadMapAsync();
         };
 
-        var btnSugiyama = new SimpleButton { Text = "Katmanlı", Size = new Size(76, 27), Margin = new Padding(0, 2, 6, 0) };
-        btnSugiyama.Click += (_, _) => ApplyLayout(isTree: false);
+        var btnSugiyama = new SimpleButton { Text = "Dikey", Size = new Size(64, 27), Margin = new Padding(0, 2, 6, 0) };
+        btnSugiyama.ToolTip = "Dikey katmanlı akış düzeni (önerilen)";
+        btnSugiyama.Click += (_, _) => ApplyLayout(MapLayoutMode.TopToBottom, focusAfter: true);
+
+        var btnHorizontal = new SimpleButton { Text = "Yatay", Size = new Size(64, 27), Margin = new Padding(0, 2, 6, 0) };
+        btnHorizontal.ToolTip = "Yatay katmanlı akış düzeni";
+        btnHorizontal.Click += (_, _) => ApplyLayout(MapLayoutMode.LeftToRight, focusAfter: true);
 
         var btnTree = new SimpleButton { Text = "Ağaç", Size = new Size(60, 27), Margin = new Padding(0, 2, 6, 0) };
-        btnTree.Click += (_, _) => ApplyLayout(isTree: true);
-
-        var btnFit = new SimpleButton { Text = "Sığdır", Size = new Size(64, 27), Margin = new Padding(0, 2, 8, 0) };
-        btnFit.Click += (_, _) => _diagram.FitToDrawing();
+        btnTree.ToolTip = "Hiyerarşik ağaç düzeni";
+        btnTree.Click += (_, _) => ApplyLayout(MapLayoutMode.Tree, focusAfter: true);
 
         var btnExport = new SimpleButton { Text = "⬇ PNG / SVG", Size = new Size(102, 27), Margin = new Padding(0, 2, 10, 0) };
         btnExport.Appearance.BackColor = Color.FromArgb(13, 122, 122);
@@ -148,7 +157,7 @@ public sealed class AtlasMapView : XtraUserControl
 
         row1.Controls.AddRange(new Control[]
         {
-            lblDom, _cmbDomain, _cmbColorMode, btnReload, btnSugiyama, btnTree, btnFit, btnExport, _lblMapStats
+            lblDom, _cmbDomain, _cmbColorMode, btnReload, btnSugiyama, btnHorizontal, btnTree, btnExport, _lblMapStats
         });
 
         var row2 = new FlowLayoutPanel
@@ -209,13 +218,13 @@ public sealed class AtlasMapView : XtraUserControl
         _legendBar.Padding = new Padding(10, 6, 10, 4);
         RebuildLegendBar();
 
-        // Main Split: DiagramControl (Left) + Collapsible Inspector Panel (Right)
+        // Main Split: DiagramControl + Interactive Nav/Zoom Bar (Left) | Collapsible Inspector (Right)
         var body = new SplitContainerControl
         {
             Dock = DockStyle.Fill,
             FixedPanel = SplitFixedPanel.Panel2,
             CollapsePanel = SplitCollapsePanel.Panel2,
-            SplitterPosition = 815
+            SplitterPosition = 850
         };
 
         _diagram.Dock = DockStyle.Fill;
@@ -223,13 +232,17 @@ public sealed class AtlasMapView : XtraUserControl
         _diagram.OptionsView.ShowRulers = false;
         _diagram.OptionsView.ShowPageBreaks = false;
         _diagram.OptionsView.CanvasSizeMode = CanvasSizeMode.AutoSize;
+        _diagram.OptionsView.MinZoomFactor = 0.25f;
+        _diagram.OptionsView.MaxZoomFactor = 2.0f;
         _diagram.OptionsBehavior.AllowPropertiesPanel = false;
+        _diagram.OptionsBehavior.ScrollMode = DiagramScrollMode.Content;
         _diagram.OptionsProtection.AllowAddRemoveItems = false;
         _diagram.OptionsProtection.AllowEditItems = false;
         _diagram.OptionsProtection.AllowMoveItems = true;
         _diagram.OptionsProtection.AllowResizeItems = false;
         _diagram.OptionsProtection.AllowRotateItems = false;
 
+        _diagram.ZoomFactorChanged += (_, _) => SyncZoomControlsFromDiagram();
         _diagram.SelectionChanged += async (_, _) => await OnDiagramSelectionChangedAsync();
         _diagram.DoubleClick += async (_, _) =>
         {
@@ -237,7 +250,80 @@ public sealed class AtlasMapView : XtraUserControl
                 await _nav.OpenNodeDetailAsync(_selectedNodeId.Value);
         };
 
+        // Sleek interactive Zoom & Pan bar directly under the diagram canvas
+        _canvasNavBar.Dock = DockStyle.Bottom;
+        _canvasNavBar.Height = 40;
+        _canvasNavBar.Padding = new Padding(8, 5, 8, 5);
+
+        var navFlow = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            WrapContents = false,
+            BackColor = Color.Transparent
+        };
+
+        _btnPanToggle.Text = "✋ Sürükle-Gez";
+        _btnPanToggle.Size = new Size(118, 28);
+        _btnPanToggle.Margin = new Padding(0, 0, 10, 0);
+        _btnPanToggle.ToolTip = "Haritayı fareyle sürükleyerek kaydırma modunu aç/kapat";
+        _btnPanToggle.Click += (_, _) => SetPanMode(!_isPanMode);
+
+        var btnZoomOut = new SimpleButton { Text = "−", Size = new Size(30, 28), Margin = new Padding(0, 0, 4, 0) };
+        btnZoomOut.Appearance.Font = new Font("Segoe UI", 10.5f, FontStyle.Bold);
+        btnZoomOut.Click += (_, _) => SetZoomFactor(_diagram.OptionsView.ZoomFactor - 0.15f);
+
+        _trkZoom.Size = new Size(150, 26);
+        _trkZoom.Margin = new Padding(0, 1, 4, 0);
+        _trkZoom.Properties.Minimum = 35;
+        _trkZoom.Properties.Maximum = 180;
+        _trkZoom.Properties.TickFrequency = 25;
+        _trkZoom.Properties.ShowLabels = false;
+        _trkZoom.Value = 95;
+        _trkZoom.EditValueChanged += (_, _) =>
+        {
+            if (_syncingZoom)
+                return;
+            SetZoomFactor(_trkZoom.Value / 100f);
+        };
+
+        var btnZoomIn = new SimpleButton { Text = "+", Size = new Size(30, 28), Margin = new Padding(0, 0, 6, 0) };
+        btnZoomIn.Appearance.Font = new Font("Segoe UI", 10.5f, FontStyle.Bold);
+        btnZoomIn.Click += (_, _) => SetZoomFactor(_diagram.OptionsView.ZoomFactor + 0.15f);
+
+        _lblZoomPct.Text = "95%";
+        _lblZoomPct.AutoSizeMode = LabelAutoSizeMode.None;
+        _lblZoomPct.Size = new Size(44, 24);
+        _lblZoomPct.Margin = new Padding(0, 5, 8, 0);
+        _lblZoomPct.Appearance.Font = AtlasTheme.BoldBodyFont;
+
+        var btnZoom100 = new SimpleButton { Text = "100%", Size = new Size(54, 28), Margin = new Padding(0, 0, 6, 0) };
+        btnZoom100.ToolTip = "Rahat okuma boyutu (%100)";
+        btnZoom100.Click += (_, _) => FocusAtComfortableZoom(_selectedNodeId ?? _focusNodeId, 1.0f);
+
+        var btnFocusSelected = new SimpleButton { Text = "◎ Seçiliye Yaklaş", Size = new Size(124, 28), Margin = new Padding(0, 0, 6, 0) };
+        btnFocusSelected.Appearance.BackColor = Color.FromArgb(67, 56, 202);
+        btnFocusSelected.Appearance.ForeColor = Color.White;
+        btnFocusSelected.Appearance.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+        btnFocusSelected.Appearance.Options.UseBackColor = true;
+        btnFocusSelected.Appearance.Options.UseForeColor = true;
+        btnFocusSelected.Click += (_, _) => FocusAtComfortableZoom(_selectedNodeId ?? _focusNodeId, 1.05f);
+
+        var btnFitAll = new SimpleButton { Text = "⊞ Tümünü Sığdır", Size = new Size(118, 28), Margin = new Padding(0, 0, 0, 0) };
+        btnFitAll.ToolTip = "Haritanın tamamını kuş bakışı göster";
+        btnFitAll.Click += (_, _) =>
+        {
+            _diagram.FitToDrawing();
+            SyncZoomControlsFromDiagram();
+        };
+
+        navFlow.Controls.AddRange(new Control[]
+        {
+            _btnPanToggle, btnZoomOut, _trkZoom, btnZoomIn, _lblZoomPct, btnZoom100, btnFocusSelected, btnFitAll
+        });
+        _canvasNavBar.Controls.Add(navFlow);
+
         body.Panel1.Controls.Add(_diagram);
+        body.Panel1.Controls.Add(_canvasNavBar);
 
         // Right Inspector Panel (clean responsive TableLayoutPanel — zero overlap on resize!)
         _inspector.Dock = DockStyle.Fill;
@@ -436,10 +522,13 @@ public sealed class AtlasMapView : XtraUserControl
         _toolbar.Appearance.Options.UseBackColor = true;
         _inspector.Appearance.BackColor = AtlasTheme.CardBg;
         _inspector.Appearance.Options.UseBackColor = true;
+        _canvasNavBar.BackColor = AtlasTheme.CardBg;
+        _lblZoomPct.Appearance.ForeColor = AtlasTheme.TealAccent;
         _legendBar.BackColor = AtlasTheme.CardBg;
         _diagram.BackColor = AtlasTheme.CardAltBg;
         _lblMapStats.Appearance.ForeColor = AtlasTheme.TextMuted;
         _lblInspMeta.Appearance.ForeColor = AtlasTheme.TextMuted;
+        UpdatePanButtonVisual();
 
         RebuildLegendBar();
         ApplyVisualStyles(_selectedNodeId);
@@ -550,6 +639,8 @@ public sealed class AtlasMapView : XtraUserControl
         }
 
         _diagram.SelectItem(match);
+        if (_diagram.OptionsView.ZoomFactor < 0.85f)
+            SetZoomFactor(0.95f);
         _diagram.BringItemsIntoView(new[] { match });
         _nav.ShowStatus($"Haritada '{term}' eşleşmesine odaklanıldı.");
     }
@@ -561,7 +652,75 @@ public sealed class AtlasMapView : XtraUserControl
         if (shape is not null)
         {
             _diagram.SelectItem(shape);
+            if (_diagram.OptionsView.ZoomFactor < 0.82f)
+                SetZoomFactor(0.92f);
             _diagram.BringItemsIntoView(new[] { shape });
+        }
+    }
+
+    private void SetPanMode(bool enabled)
+    {
+        _isPanMode = enabled;
+        _diagram.OptionsBehavior.ActiveTool = enabled
+            ? _diagram.OptionsBehavior.PanTool
+            : _diagram.OptionsBehavior.PointerTool;
+        UpdatePanButtonVisual();
+        _nav.ShowStatus(enabled
+            ? "Sürükle-Gez modu açık: Haritayı fareyle tutup kaydırabilirsiniz."
+            : "Seçim modu açık: Düğümlere tıklayıp inceleyebilirsiniz.");
+    }
+
+    private void UpdatePanButtonVisual()
+    {
+        _btnPanToggle.Text = _isPanMode ? "✋ Kaydırma: AÇIK" : "✋ Sürükle-Gez";
+        _btnPanToggle.Appearance.BackColor = _isPanMode ? AtlasTheme.TealAccent : AtlasTheme.CardAltBg;
+        _btnPanToggle.Appearance.ForeColor = _isPanMode ? Color.White : AtlasTheme.TextPrimary;
+        _btnPanToggle.Appearance.Font = AtlasTheme.BoldBodyFont;
+        _btnPanToggle.Appearance.Options.UseBackColor = true;
+        _btnPanToggle.Appearance.Options.UseForeColor = true;
+    }
+
+    private void SetZoomFactor(float factor)
+    {
+        var clamped = Math.Clamp(factor, 0.30f, 1.80f);
+        _diagram.OptionsView.ZoomFactor = clamped;
+        SyncZoomControlsFromDiagram();
+    }
+
+    private void SyncZoomControlsFromDiagram()
+    {
+        if (_syncingZoom)
+            return;
+
+        _syncingZoom = true;
+        try
+        {
+            var pct = (int)Math.Round(_diagram.OptionsView.ZoomFactor * 100f);
+            _lblZoomPct.Text = $"{pct}%";
+            _trkZoom.Value = Math.Clamp(pct, _trkZoom.Properties.Minimum, _trkZoom.Properties.Maximum);
+        }
+        finally
+        {
+            _syncingZoom = false;
+        }
+    }
+
+    private void FocusAtComfortableZoom(Guid? targetNodeId, float desiredZoom)
+    {
+        var targetShape = targetNodeId.HasValue
+            ? _diagram.Items.OfType<DiagramShape>().FirstOrDefault(s => s.Tag is Guid id && id == targetNodeId.Value)
+            : null;
+
+        targetShape ??= _diagram.Items.OfType<DiagramShape>()
+            .FirstOrDefault(s => s.Tag is Guid id &&
+                                 _visibleNodesById.TryGetValue(id, out var n) &&
+                                 n.NodeTypeName == "Soru")
+            ?? _diagram.Items.OfType<DiagramShape>().FirstOrDefault();
+
+        SetZoomFactor(desiredZoom);
+        if (targetShape is not null)
+        {
+            _diagram.BringItemsIntoView(new[] { targetShape });
         }
     }
 
@@ -601,12 +760,21 @@ public sealed class AtlasMapView : XtraUserControl
                     _ => string.Empty
                 };
 
+                var typeBadge = node.NodeTypeName switch
+                {
+                    "Soru" => "✦ SORU",
+                    "Kavram" => "◆ KAVRAM",
+                    "Hipotez" => "◇ HİPOTEZ",
+                    "Kanıt" => "✓ KANIT",
+                    _ => node.NodeTypeName.ToUpperInvariant()
+                };
+
                 var shape = new DiagramShape
                 {
                     Shape = BasicShapes.RoundedRectangle,
-                    Width = 224,
-                    Height = 76,
-                    Content = $"[{node.NodeTypeName.ToUpperInvariant()}]{statusMark}\n{node.Title}",
+                    Width = 248,
+                    Height = 84,
+                    Content = $"{typeBadge}{statusMark}\n{node.Title}",
                     Tag = node.Id
                 };
                 shape.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
@@ -645,7 +813,7 @@ public sealed class AtlasMapView : XtraUserControl
 
         ApplyVisualStyles(_focusNodeId ?? _selectedNodeId);
         RebuildLegendBar();
-        ApplyLayout(isTree: false);
+        ApplyLayout(MapLayoutMode.TopToBottom, focusAfter: true);
 
         if (_focusNodeId.HasValue)
             SelectShapeById(_focusNodeId.Value);
@@ -692,7 +860,7 @@ public sealed class AtlasMapView : XtraUserControl
                 shape.Appearance.BorderColor = border;
                 shape.Appearance.ForeColor = fg;
                 shape.Appearance.BorderSize = isSelected ? 4 : (highlight is not null ? 3 : 2);
-                shape.Appearance.Font = new Font("Segoe UI", 8.75f, isSelected || node.IsFocused ? FontStyle.Bold : FontStyle.Regular);
+                shape.Appearance.Font = new Font("Segoe UI", 9.25f, isSelected || node.IsFocused || node.NodeTypeName == "Soru" ? FontStyle.Bold : FontStyle.Regular);
             }
 
             foreach (var connector in _diagram.Items.OfType<DiagramConnector>())
@@ -754,30 +922,53 @@ public sealed class AtlasMapView : XtraUserControl
             : (AtlasTheme.GetNodeTypeSoftFill(node.NodeTypeName), accent, AtlasTheme.TextPrimary);
     }
 
-    private void ApplyLayout(bool isTree)
+    private enum MapLayoutMode
+    {
+        TopToBottom,
+        LeftToRight,
+        Tree
+    }
+
+    private void ApplyLayout(MapLayoutMode mode, bool focusAfter)
     {
         if (_diagram.Items.Count == 0)
             return;
 
         try
         {
-            if (isTree)
+            switch (mode)
             {
-                _diagram.OptionsTreeLayout.Direction = LayoutDirection.TopToBottom;
-                _diagram.OptionsTreeLayout.HorizontalSpacing = 60;
-                _diagram.OptionsTreeLayout.VerticalSpacing = 50;
-                _diagram.ApplyTreeLayout();
-            }
-            else
-            {
-                _diagram.ApplySugiyamaLayout(new SugiyamaLayoutSettings(75, 55, LayoutDirection.LeftToRight));
+                case MapLayoutMode.Tree:
+                    _diagram.OptionsTreeLayout.Direction = LayoutDirection.TopToBottom;
+                    _diagram.OptionsTreeLayout.HorizontalSpacing = 44;
+                    _diagram.OptionsTreeLayout.VerticalSpacing = 54;
+                    _diagram.ApplyTreeLayout();
+                    break;
+                case MapLayoutMode.LeftToRight:
+                    _diagram.ApplySugiyamaLayout(new SugiyamaLayoutSettings(54, 42, LayoutDirection.LeftToRight));
+                    break;
+                default:
+                    _diagram.ApplySugiyamaLayout(new SugiyamaLayoutSettings(42, 56, LayoutDirection.TopToBottom));
+                    break;
             }
 
             _diagram.FitToDrawing();
+
+            // Prevent unreadable zoomed-out graphs: ensure comfortable reading zoom centered on focal/question node!
+            if (focusAfter && _diagram.OptionsView.ZoomFactor < 0.84f)
+            {
+                var desired = _chkNeighborhood.Checked ? 1.0f : 0.92f;
+                FocusAtComfortableZoom(_focusNodeId ?? _selectedNodeId, desired);
+            }
+            else
+            {
+                SyncZoomControlsFromDiagram();
+            }
         }
         catch
         {
             _diagram.FitToDrawing();
+            SyncZoomControlsFromDiagram();
         }
     }
 

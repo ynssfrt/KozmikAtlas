@@ -5,6 +5,7 @@ using DevExpress.XtraGrid.Views.Grid;
 using KozmikAtlas.Application.Abstractions;
 using KozmikAtlas.Application.DTOs;
 using KozmikAtlas.Application.Services;
+using KozmikAtlas.WinForms.Controls;
 using KozmikAtlas.WinForms.Navigation;
 using KozmikAtlas.WinForms.Theme;
 
@@ -22,6 +23,7 @@ public sealed class HypothesisCompareView : XtraUserControl
     private readonly LookUpEdit _lkpRight = new();
     private readonly SimpleButton _btnSynthesize = new();
     private readonly LabelControl _lblRelationBadge = new();
+    private readonly CosmicEvidenceBalanceBar _balanceBar = new();
 
     private readonly GroupControl _grpLeft = new();
     private readonly GroupControl _grpRight = new();
@@ -128,7 +130,12 @@ public sealed class HypothesisCompareView : XtraUserControl
         split.Controls.Add(_grpLeft, 0, 0);
         split.Controls.Add(_grpRight, 1, 0);
 
+        var balanceHost = new Panel { Dock = DockStyle.Top, Height = 54, Padding = new Padding(0, 8, 0, 0), BackColor = Color.Transparent };
+        _balanceBar.Dock = DockStyle.Fill;
+        balanceHost.Controls.Add(_balanceBar);
+
         Controls.Add(split);
+        Controls.Add(balanceHost);
         Controls.Add(_topBar);
     }
 
@@ -198,10 +205,21 @@ public sealed class HypothesisCompareView : XtraUserControl
         _scrollLeft.BackColor = AtlasTheme.SurfaceBg;
         _scrollRight.BackColor = AtlasTheme.SurfaceBg;
         _lblRelationBadge.Appearance.ForeColor = AtlasTheme.TealAccent;
+        _balanceBar.Invalidate();
 
         if (_lastComparison is not null)
         {
-            RenderSide(_grpLeft, _scrollLeft, _gridLeftSources, _viewLeftSources, _lastComparison.Left);
+            _balanceBar.SetComparison(
+            _lastComparison.Left.Title,
+            _lastComparison.Left.SupportingEvidences.Count,
+            _lastComparison.Left.ChallengingEvidences.Count,
+            _lastComparison.Left.AllSources.Count,
+            _lastComparison.Right.Title,
+            _lastComparison.Right.SupportingEvidences.Count,
+            _lastComparison.Right.ChallengingEvidences.Count,
+            _lastComparison.Right.AllSources.Count);
+
+        RenderSide(_grpLeft, _scrollLeft, _gridLeftSources, _viewLeftSources, _lastComparison.Left);
             RenderSide(_grpRight, _scrollRight, _gridRightSources, _viewRightSources, _lastComparison.Right);
         }
     }
@@ -243,6 +261,16 @@ public sealed class HypothesisCompareView : XtraUserControl
         if (_lastComparison.SharedSourceTitles.Count > 0)
             badge += $" • {_lastComparison.SharedSourceTitles.Count} ortak kaynak";
         _lblRelationBadge.Text = badge;
+
+        _balanceBar.SetComparison(
+            _lastComparison.Left.Title,
+            _lastComparison.Left.SupportingEvidences.Count,
+            _lastComparison.Left.ChallengingEvidences.Count,
+            _lastComparison.Left.AllSources.Count,
+            _lastComparison.Right.Title,
+            _lastComparison.Right.SupportingEvidences.Count,
+            _lastComparison.Right.ChallengingEvidences.Count,
+            _lastComparison.Right.AllSources.Count);
 
         RenderSide(_grpLeft, _scrollLeft, _gridLeftSources, _viewLeftSources, _lastComparison.Left);
         RenderSide(_grpRight, _scrollRight, _gridRightSources, _viewRightSources, _lastComparison.Right);

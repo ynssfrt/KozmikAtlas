@@ -25,13 +25,72 @@ public sealed class GeminiAiTextGenerator : IAiTextGenerator
 
     public string ProviderName => "Google Gemini";
 
+    public async Task<AiModelsListResult> ListAvailableModelsAsync(
+        string apiKey,
+        CancellationToken cancellationToken = default)
+    {
+        var key = (apiKey ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            return new AiModelsListResult(
+                false,
+                GeminiModelCatalog.CuratedModels,
+                "Canlı model listesi çekmek için önce Google Gemini API anahtarınızı girin.");
+        }
+
+        const string endpoint = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100";
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(15));
+
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+            request.Headers.Add("x-goog-api-key", key);
+
+            using var response = await _httpClient.SendAsync(request, timeoutCts.Token);
+            var body = await response.Content.ReadAsStringAsync(timeoutCts.Token);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var detail = ExtractApiErrorMessage(body);
+                return new AiModelsListResult(
+                    false,
+                    GeminiModelCatalog.CuratedModels,
+                    string.IsNullOrWhiteSpace(detail)
+                        ? $"Model listesi alınamadı (HTTP {(int)response.StatusCode})."
+                        : $"Model listesi alınamadı: {detail}");
+            }
+
+            var liveModels = ExtractAvailableGeminiModels(body);
+            if (liveModels.Count == 0)
+            {
+                return new AiModelsListResult(
+                    true,
+                    GeminiModelCatalog.CuratedModels,
+                    "Hesabınız için uyumlu metin modeli bulunamadı; önerilen liste korundu.");
+            }
+
+            return new AiModelsListResult(
+                true,
+                liveModels,
+                $"Google Gemini API'den {liveModels.Count} güncel model çekildi.");
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new AiModelsListResult(false, GeminiModelCatalog.CuratedModels, "Model listesi isteği zaman aşımına uğradı.");
+        }
+        catch (HttpRequestException ex)
+        {
+            _logger.Error("Gemini model listesi ağ hatası.", ex);
+            return new AiModelsListResult(false, GeminiModelCatalog.CuratedModels, "Google Gemini sunucusuna ulaşılamadı. İnternet bağlantınızı kontrol edin.");
+        }
+    }
+
     public async Task<AiConnectionTestResult> TestConnectionAsync(
         AiSettingsDto settingsToTest,
         CancellationToken cancellationToken = default)
     {
-        var model = string.IsNullOrWhiteSpace(settingsToTest.ModelName)
-            ? "gemini-2.5-flash"
-            : settingsToTest.ModelName.Trim();
+        var model = GeminiModelCatalog.NormalizeOrUpgradeModel(settingsToTest.ModelName);
 
         if (!settingsToTest.HasApiKey)
         {
@@ -50,7 +109,7 @@ public sealed class GeminiAiTextGenerator : IAiTextGenerator
             {
                 new { role = "user", parts = new[] { new { text = "Yalnızca 'Hazır' yaz." } } }
             },
-            generationConfig = new { temperature = 0.0, maxOutputTokens = 16 }
+            generationConfig = new { temperature = 0.0, maxOutputTokens = 128 }
         };
 
         var timeout = settingsToTest.TimeoutSeconds is < 5 or > 120 ? 15 : settingsToTest.TimeoutSeconds;
@@ -64,6 +123,7 @@ public sealed class GeminiAiTextGenerator : IAiTextGenerator
             request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
 
             using var response = await _httpClient.SendAsync(request, timeoutCts.Token);
+            var responseBody = await response.Content.ReadAsStringAsync(timeoutCts.Token);
             sw.Stop();
 
             if (response.IsSuccessStatusCode)
@@ -75,7 +135,7 @@ public sealed class GeminiAiTextGenerator : IAiTextGenerator
                     sw.ElapsedMilliseconds);
             }
 
-            var mapped = MapHttpError(response.StatusCode, model);
+            var mapped = MapHttpError(response.StatusCode, model, responseBody);
             return new AiConnectionTestResult(
                 false,
                 mapped.UserFriendlyError ?? $"HTTP {(int)response.StatusCode} hatası.",
@@ -100,7 +160,7 @@ public sealed class GeminiAiTextGenerator : IAiTextGenerator
         CancellationToken cancellationToken = default)
     {
         var settings = await _settingsStore.LoadAiSettingsAsync(cancellationToken);
-        var model = string.IsNullOrWhiteSpace(settings.ModelName) ? "gemini-2.5-flash" : settings.ModelName.Trim();
+        var model = GeminiModelCatalog.NormalizeOrUpgradeModel(settings.ModelName);
 
         if (!settings.HasApiKey)
         {
@@ -138,7 +198,7 @@ public sealed class GeminiAiTextGenerator : IAiTextGenerator
             generationConfig = new
             {
                 temperature = 0.4,
-                maxOutputTokens = 1024
+                maxOutputTokens = 2048
             }
         };
 
@@ -158,7 +218,7 @@ public sealed class GeminiAiTextGenerator : IAiTextGenerator
             if (!response.IsSuccessStatusCode)
             {
                 _logger.Warn($"Gemini API HTTP {(int)response.StatusCode} döndürdü (model: {model}).");
-                return MapHttpError(response.StatusCode, model);
+                return MapHttpError(response.StatusCode, model, responseBody);
             }
 
             var text = ExtractCandidateText(responseBody);
@@ -287,16 +347,19 @@ public sealed class GeminiAiTextGenerator : IAiTextGenerator
         return sb.ToString();
     }
 
-    private static AiGeneratorResult MapHttpError(HttpStatusCode statusCode, string model)
+    private static AiGeneratorResult MapHttpError(HttpStatusCode statusCode, string model, string? responseBody = null)
     {
+        var apiDetail = ExtractApiErrorMessage(responseBody);
+        var detailSuffix = string.IsNullOrWhiteSpace(apiDetail) ? string.Empty : $" ({apiDetail})";
+
         return statusCode switch
         {
-            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.BadRequest =>
+            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.BadRequest or HttpStatusCode.NotFound =>
                 new AiGeneratorResult(
                     false,
                     null,
                     "AUTH_OR_REQUEST_ERROR",
-                    "Gemini API anahtarı geçersiz görünüyor veya seçili model kullanılamıyor. Lütfen 'AI Ayarları'ndan anahtarınızı ve model adını (örn. gemini-2.5-flash) kontrol edin.",
+                    $"Gemini API anahtarı geçersiz veya '{model}' modeli bu hesapta etkin değil{detailSuffix}. 'Gemini Ayarları'ndan '↻ Modelleri Getir' ile güncel modelleri çekebilirsiniz.",
                     model),
             HttpStatusCode.TooManyRequests =>
                 new AiGeneratorResult(
@@ -310,9 +373,95 @@ public sealed class GeminiAiTextGenerator : IAiTextGenerator
                     false,
                     null,
                     $"HTTP_{(int)statusCode}",
-                    $"Gemini servisi geçici bir hata döndürdü (HTTP {(int)statusCode}). Lütfen daha sonra yeniden deneyin.",
+                    $"Gemini servisi geçici bir hata döndürdü (HTTP {(int)statusCode}){detailSuffix}. Lütfen daha sonra yeniden deneyin.",
                     model)
         };
+    }
+
+    public static IReadOnlyList<string> ExtractAvailableGeminiModels(string json)
+    {
+        var models = new List<string>();
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty("models", out var arr) || arr.ValueKind != JsonValueKind.Array)
+                return models;
+
+            foreach (var item in arr.EnumerateArray())
+            {
+                if (!item.TryGetProperty("name", out var nameProp) || nameProp.ValueKind != JsonValueKind.String)
+                    continue;
+
+                var rawName = nameProp.GetString() ?? string.Empty;
+                var id = rawName.StartsWith("models/", StringComparison.OrdinalIgnoreCase)
+                    ? rawName["models/".Length..]
+                    : rawName;
+
+                if (!id.StartsWith("gemini-", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                // Exclude specialized non-chat models (embedding, image-only, tts, robotics, veo)
+                if (id.Contains("embedding", StringComparison.OrdinalIgnoreCase) ||
+                    id.Contains("tts", StringComparison.OrdinalIgnoreCase) ||
+                    id.Contains("image", StringComparison.OrdinalIgnoreCase) ||
+                    id.Contains("robotics", StringComparison.OrdinalIgnoreCase) ||
+                    id.StartsWith("gemini-1.", StringComparison.OrdinalIgnoreCase) ||
+                    id.StartsWith("gemini-2.0", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var supportsGenerate = false;
+                if (item.TryGetProperty("supportedGenerationMethods", out var methods) && methods.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var m in methods.EnumerateArray())
+                    {
+                        if (string.Equals(m.GetString(), "generateContent", StringComparison.OrdinalIgnoreCase))
+                        {
+                            supportsGenerate = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (supportsGenerate)
+                    models.Add(id);
+            }
+        }
+        catch
+        {
+            return models;
+        }
+
+        // Order newest generations first (e.g. gemini-4 -> gemini-3.8 -> gemini-3.1 -> gemini-3 -> gemini-2.5)
+        return models
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(m => m, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static string? ExtractApiErrorMessage(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return null;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty("error", out var err) &&
+                err.TryGetProperty("message", out var msg) &&
+                msg.ValueKind == JsonValueKind.String)
+            {
+                var text = msg.GetString()?.Trim();
+                if (!string.IsNullOrWhiteSpace(text) && !text.Contains("AIza", StringComparison.Ordinal))
+                    return text.Length <= 160 ? text : text[..157] + "...";
+            }
+        }
+        catch
+        {
+        }
+
+        return null;
     }
 
     private static string? ExtractCandidateText(string json)

@@ -219,6 +219,10 @@ public sealed class DashboardView : XtraUserControl
         _lastOverviews = await _explorationService.GetDomainOverviewsAsync();
         BuildDomainCards(_lastOverviews);
 
+        var totalNodes = _lastOverviews.Sum(o => o.TotalNodes);
+        var completedNodes = _lastOverviews.Sum(o => o.CompletedCount);
+        _hero.SetDiscoveryProgress(completedNodes, totalNodes);
+
         var cont = await _explorationService.GetContinueExploringAsync();
         if (cont is not null)
         {

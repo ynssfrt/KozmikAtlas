@@ -7,6 +7,7 @@ using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using KozmikAtlas.Application.DTOs;
 using KozmikAtlas.Application.Services;
+using KozmikAtlas.WinForms.Controls;
 using KozmikAtlas.WinForms.Navigation;
 using KozmikAtlas.WinForms.Theme;
 
@@ -19,6 +20,7 @@ public sealed class ReportSummaryView : XtraUserControl
     private readonly INavigationHost _nav;
 
     private readonly TableLayoutPanel _kpiPanel = new();
+    private readonly CosmicProgressRing _progressRing = new();
     private readonly ChartControl _domainChart = new();
     private readonly GridControl _domainGrid = new();
     private readonly GridView _domainView = new();
@@ -51,13 +53,14 @@ public sealed class ReportSummaryView : XtraUserControl
             ColumnCount = 1,
             RowCount = 3
         };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 108));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 114));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 48));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 52));
 
         _kpiPanel.Dock = DockStyle.Fill;
-        _kpiPanel.ColumnCount = 5;
+        _kpiPanel.ColumnCount = 6;
         _kpiPanel.RowCount = 1;
+        _kpiPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 126));
         for (var i = 0; i < 5; i++)
             _kpiPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20));
 
@@ -289,6 +292,18 @@ public sealed class ReportSummaryView : XtraUserControl
         _kpiPanel.SuspendLayout();
         _kpiPanel.Controls.Clear();
 
+        var ringCard = new PanelControl
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 8, 0)
+        };
+        ringCard.Appearance.BackColor = AtlasTheme.CardBg;
+        ringCard.Appearance.Options.UseBackColor = true;
+        _progressRing.Dock = DockStyle.Fill;
+        _progressRing.SetProgress(r.CompletedNodes, r.InProgressNodes, r.TotalNodes, "Tamamlanma");
+        ringCard.Controls.Add(_progressRing);
+        _kpiPanel.Controls.Add(ringCard, 0, 0);
+
         var items = new (string Label, string Value, Color Color)[]
         {
             ("Tamamlanan Düğüm", $"{r.CompletedNodes} / {r.TotalNodes}", AtlasTheme.EvidenceColor),
@@ -304,7 +319,7 @@ public sealed class ReportSummaryView : XtraUserControl
             var card = new PanelControl
             {
                 Dock = DockStyle.Fill,
-                Margin = new Padding(i == 0 ? 0 : 6, 0, i == items.Length - 1 ? 0 : 6, 0)
+                Margin = new Padding(4, 0, i == items.Length - 1 ? 0 : 6, 0)
             };
             card.Appearance.BackColor = AtlasTheme.CardBg;
             card.Appearance.Options.UseBackColor = true;
@@ -323,7 +338,7 @@ public sealed class ReportSummaryView : XtraUserControl
             inner.Controls.Add(lblName);
             card.Controls.Add(inner);
             card.Controls.Add(stripe);
-            _kpiPanel.Controls.Add(card, i, 0);
+            _kpiPanel.Controls.Add(card, i + 1, 0);
         }
 
         _kpiPanel.ResumeLayout();

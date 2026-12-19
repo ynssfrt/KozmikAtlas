@@ -13,6 +13,7 @@ public sealed class AiSettingsDialog : XtraForm
     private readonly TextEdit _txtApiKey = new();
     private readonly CheckEdit _chkShowKey = new();
     private readonly ComboBoxEdit _cmbModel = new();
+    private readonly SimpleButton _btnFetchModels = new();
     private readonly SpinEdit _spnTimeout = new();
     private readonly LabelControl _lblTestResult = new();
     private readonly SimpleButton _btnTest = new();
@@ -64,13 +65,14 @@ public sealed class AiSettingsDialog : XtraForm
         lblModel.Appearance.Font = AtlasTheme.BoldBodyFont;
 
         _cmbModel.Location = new Point(168, 142);
-        _cmbModel.Size = new Size(260, 26);
-        _cmbModel.Properties.Items.AddRange(new object[]
-        {
-            "gemini-2.5-flash",
-            "gemini-2.5-pro",
-            "gemini-2.0-flash"
-        });
+        _cmbModel.Size = new Size(230, 26);
+        _cmbModel.Properties.Items.AddRange(GeminiModelCatalog.CuratedModels.Cast<object>().ToArray());
+
+        _btnFetchModels.Text = "↻ Modelleri Getir";
+        _btnFetchModels.Location = new Point(406, 141);
+        _btnFetchModels.Size = new Size(144, 28);
+        _btnFetchModels.ToolTip = "API anahtarınızla Google Gemini'deki güncel modelleri otomatik listeler";
+        _btnFetchModels.Click += async (_, _) => await FetchLiveModelsAsync();
 
         var lblTimeout = new LabelControl { Text = "Zaman Aşımı (sn):", Location = new Point(16, 184) };
         lblTimeout.Appearance.Font = AtlasTheme.BoldBodyFont;
@@ -136,7 +138,7 @@ public sealed class AiSettingsDialog : XtraForm
 
         Controls.AddRange(new Control[]
         {
-            lblInfo, lblKey, _txtApiKey, _chkShowKey, lblModel, _cmbModel,
+            lblInfo, lblKey, _txtApiKey, _chkShowKey, lblModel, _cmbModel, _btnFetchModels,
             lblTimeout, _spnTimeout, _btnTest, _lblTestResult, _lblPath,
             btnClearKey, btnSave, btnCancel
         });
@@ -144,7 +146,7 @@ public sealed class AiSettingsDialog : XtraForm
 
     private AiSettingsDto BuildCurrentDto() => new(
         "Google Gemini",
-        string.IsNullOrWhiteSpace(_cmbModel.Text) ? "gemini-2.5-flash" : _cmbModel.Text.Trim(),
+        GeminiModelCatalog.NormalizeOrUpgradeModel(_cmbModel.Text),
         _txtApiKey.Text.Trim(),
         Convert.ToInt32(_spnTimeout.Value),
         _currentIsDarkTheme);
@@ -156,6 +158,36 @@ public sealed class AiSettingsDialog : XtraForm
         _cmbModel.Text = s.ModelName;
         _spnTimeout.Value = s.TimeoutSeconds;
         _currentIsDarkTheme = s.IsDarkTheme;
+    }
+
+    private async Task FetchLiveModelsAsync()
+    {
+        _btnFetchModels.Enabled = false;
+        _lblTestResult.Appearance.ForeColor = AtlasTheme.QuestionColor;
+        _lblTestResult.Text = "⏳ Google Gemini'den güncel model listesi çekiliyor...";
+
+        try
+        {
+            var res = await _aiGenerator.ListAvailableModelsAsync(_txtApiKey.Text.Trim());
+            var previousSelection = _cmbModel.Text.Trim();
+            _cmbModel.Properties.Items.Clear();
+            _cmbModel.Properties.Items.AddRange(res.Models.Cast<object>().ToArray());
+
+            if (res.IsSuccess && res.Models.Count > 0)
+            {
+                if (res.Models.Contains(previousSelection, StringComparer.OrdinalIgnoreCase))
+                    _cmbModel.Text = previousSelection;
+                else
+                    _cmbModel.Text = res.Models[0];
+            }
+
+            _lblTestResult.Appearance.ForeColor = res.IsSuccess ? AtlasTheme.EvidenceColor : AtlasTheme.HypothesisColor;
+            _lblTestResult.Text = res.IsSuccess ? $"✓ {res.Message}" : $"⚠ {res.Message}";
+        }
+        finally
+        {
+            _btnFetchModels.Enabled = true;
+        }
     }
 
     private async Task TestConnectionAsync()

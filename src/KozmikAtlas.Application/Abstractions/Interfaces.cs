@@ -88,6 +88,11 @@ public interface IAiTextGenerator
     Task<AiConnectionTestResult> TestConnectionAsync(
         AiSettingsDto settingsToTest,
         CancellationToken cancellationToken = default);
+
+    Task<AiModelsListResult> ListAvailableModelsAsync(
+        string apiKey,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new AiModelsListResult(true, GeminiModelCatalog.CuratedModels, "Önerilen Gemini modelleri listelendi."));
 }
 
 public interface IUserSettingsStore

@@ -327,6 +327,45 @@ public sealed record AiConnectionTestResult(
     string ModelUsed,
     long ElapsedMilliseconds);
 
+public sealed record AiModelsListResult(
+    bool IsSuccess,
+    IReadOnlyList<string> Models,
+    string Message);
+
+public static class GeminiModelCatalog
+{
+    public const string DefaultModel = "gemini-3-flash-preview";
+
+    public static readonly IReadOnlyList<string> CuratedModels = new[]
+    {
+        "gemini-3-flash-preview",
+        "gemini-3.1-pro-preview",
+        "gemini-3.1-flash-lite-preview",
+        "gemini-2.5-flash",
+        "gemini-2.5-pro",
+        "gemini-2.5-flash-lite"
+    };
+
+    /// <summary>
+    /// Ensures a valid Gemini model ID and upgrades deprecated 1.5 / 2.0 model names to the latest default.
+    /// </summary>
+    public static string NormalizeOrUpgradeModel(string? modelName)
+    {
+        if (string.IsNullOrWhiteSpace(modelName))
+            return DefaultModel;
+
+        var trimmed = modelName.Trim();
+        if (trimmed.StartsWith("gemini-1.", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("gemini-2.0", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Equals("gemini-pro", StringComparison.OrdinalIgnoreCase))
+        {
+            return DefaultModel;
+        }
+
+        return trimmed;
+    }
+}
+
 public sealed record AiConversationTurn(
     string Role, // "user" or "assistant"
     string Text,

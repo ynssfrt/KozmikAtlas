@@ -12,6 +12,18 @@ public sealed class CosmicStarfieldBanner : Panel
     private readonly System.Windows.Forms.Timer _timer;
     private readonly List<Star> _stars = new();
     private float _phase;
+    private int _completedCount;
+    private int _totalCount;
+    private float _displayPct;
+    private float _targetPct;
+
+    public void SetDiscoveryProgress(int completed, int total)
+    {
+        _completedCount = Math.Max(0, completed);
+        _totalCount = Math.Max(0, total);
+        _targetPct = _totalCount > 0 ? Math.Clamp(_completedCount * 100f / _totalCount, 0f, 100f) : 0f;
+        Invalidate();
+    }
 
     private sealed class Star
     {
@@ -58,6 +70,12 @@ public sealed class CosmicStarfieldBanner : Panel
                 return;
 
             _phase += 0.055f;
+            var pctDiff = _targetPct - _displayPct;
+            if (Math.Abs(pctDiff) > 0.2f)
+                _displayPct += pctDiff * 0.14f;
+            else
+                _displayPct = _targetPct;
+
             foreach (var s in _stars)
             {
                 s.X += s.Speed;
@@ -120,6 +138,37 @@ public sealed class CosmicStarfieldBanner : Panel
         // Subtle bottom accent line
         using var bottomPen = new Pen(Color.FromArgb(80, 56, 189, 248), 2f);
         g.DrawLine(bottomPen, 0, rect.Height - 1, rect.Width, rect.Height - 1);
+
+        // Right-side glowing orbital progress ring (visible when banner is wide enough)
+        if (_totalCount > 0 && rect.Width >= 900)
+        {
+            var ringSize = 84f;
+            var rx = rect.Width - ringSize - 32f;
+            var ry = (rect.Height - ringSize) * 0.5f;
+            var ringRect = new RectangleF(rx, ry, ringSize, ringSize);
+
+            using (var trackBg = new SolidBrush(Color.FromArgb(42, 15, 23, 42)))
+                g.FillEllipse(trackBg, ringRect);
+            using (var trackPen = new Pen(Color.FromArgb(60, 148, 163, 184), 6f))
+                g.DrawEllipse(trackPen, ringRect);
+
+            var sweep = Math.Clamp(_displayPct / 100f * 360f, 0f, 360f);
+            if (sweep > 1f)
+            {
+                using var arcBrush = new LinearGradientBrush(ringRect, Color.FromArgb(45, 212, 191), Color.FromArgb(99, 102, 241), 45f);
+                using var arcPen = new Pen(arcBrush, 6f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                g.DrawArc(arcPen, ringRect, -90f, sweep);
+            }
+
+            var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            using var pctFont = new Font("Segoe UI", 12.5f, FontStyle.Bold);
+            using var subFont = new Font("Segoe UI", 7.25f, FontStyle.Regular);
+            using var whiteBrush = new SolidBrush(Color.White);
+            using var subBrush = new SolidBrush(Color.FromArgb(186, 230, 253));
+
+            g.DrawString($"%{Math.Round(_displayPct):0}", pctFont, whiteBrush, new RectangleF(rx, ry + 16f, ringSize, 26f), sf);
+            g.DrawString($"{_completedCount}/{_totalCount} keşif", subFont, subBrush, new RectangleF(rx, ry + 45f, ringSize, 18f), sf);
+        }
     }
 
     private static void DrawNebulaGlow(Graphics g, float cx, float cy, float radius, Color centerColor)
@@ -402,4 +451,355 @@ public sealed class CosmicScaleVisualizer : Control
 
         base.Dispose(disposing);
     }
+}
+
+/// <summary>
+/// Smoothly animated glowing circular discovery progress ring for the Report & Summary view.
+/// </summary>
+public sealed class CosmicProgressRing : Control
+{
+    private readonly System.Windows.Forms.Timer _timer;
+    private float _targetCompletedPct;
+    private float _targetInProgressPct;
+    private float _displayCompletedPct;
+    private float _displayInProgressPct;
+    private string _subtitle = "Keşif";
+
+    public CosmicProgressRing()
+    {
+        DoubleBuffered = true;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+
+        _timer = new System.Windows.Forms.Timer { Interval = 24 };
+        _timer.Tick += (_, _) =>
+        {
+            if (!Visible)
+                return;
+
+            var d1 = _targetCompletedPct - _displayCompletedPct;
+            var d2 = _targetInProgressPct - _displayInProgressPct;
+            if (Math.Abs(d1) < 0.25f && Math.Abs(d2) < 0.25f)
+            {
+                _displayCompletedPct = _targetCompletedPct;
+                _displayInProgressPct = _targetInProgressPct;
+                _timer.Stop();
+            }
+            else
+            {
+                _displayCompletedPct += d1 * 0.16f;
+                _displayInProgressPct += d2 * 0.16f;
+            }
+
+            Invalidate();
+        };
+    }
+
+    public void SetProgress(int completed, int inProgress, int total, string subtitle = "Tamamlanma")
+    {
+        _subtitle = subtitle;
+        if (total <= 0)
+        {
+            _targetCompletedPct = 0f;
+            _targetInProgressPct = 0f;
+        }
+        else
+        {
+            _targetCompletedPct = Math.Clamp(completed * 100f / total, 0f, 100f);
+            _targetInProgressPct = Math.Clamp(inProgress * 100f / total, 0f, 100f - _targetCompletedPct);
+        }
+
+        _timer.Start();
+        Invalidate();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.Clear(AtlasTheme.CardBg);
+
+        var size = Math.Min(Width, Height) - 18f;
+        if (size <= 24f)
+            return;
+
+        var rx = (Width - size) * 0.5f;
+        var ry = (Height - size) * 0.5f;
+        var ringRect = new RectangleF(rx, ry, size, size);
+
+        using (var trackPen = new Pen(AtlasTheme.IsDark ? Color.FromArgb(46, 58, 82) : Color.FromArgb(226, 232, 240), 9f))
+            g.DrawEllipse(trackPen, ringRect);
+
+        var startAngle = -90f;
+        var completedSweep = _displayCompletedPct / 100f * 360f;
+        var inProgSweep = _displayInProgressPct / 100f * 360f;
+
+        if (inProgSweep > 0.5f)
+        {
+            using var progPen = new Pen(AtlasTheme.ConceptColor, 9f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            g.DrawArc(progPen, ringRect, startAngle + completedSweep, inProgSweep);
+        }
+
+        if (completedSweep > 0.5f)
+        {
+            using var grad = new LinearGradientBrush(ringRect, AtlasTheme.EvidenceColor, AtlasTheme.TealAccent, 45f);
+            using var donePen = new Pen(grad, 9f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            g.DrawArc(donePen, ringRect, startAngle, completedSweep);
+        }
+
+        var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        using var valFont = new Font("Segoe UI", Math.Max(11f, size * 0.17f), FontStyle.Bold);
+        using var subFont = new Font("Segoe UI", 7.75f, FontStyle.Regular);
+        using var valBrush = new SolidBrush(AtlasTheme.TextPrimary);
+        using var subBrush = new SolidBrush(AtlasTheme.TextMuted);
+
+        g.DrawString($"%{Math.Round(_displayCompletedPct):0}", valFont, valBrush, new RectangleF(rx, ry + size * 0.25f, size, size * 0.32f), sf);
+        g.DrawString(_subtitle, subFont, subBrush, new RectangleF(rx, ry + size * 0.56f, size, size * 0.24f), sf);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _timer.Stop();
+            _timer.Dispose();
+        }
+
+        base.Dispose(disposing);
+    }
+}
+
+/// <summary>
+/// Interactive horizontal cosmic journey stepper for Exploration Paths (RoutesView).
+/// Displays completed, active/pulsing, and upcoming steps; click a node to select it.
+/// </summary>
+public sealed class CosmicRouteStepper : Control
+{
+    public sealed record StepVisual(Guid NodeId, int Order, string ShortTitle, bool IsCompleted, bool IsInProgress);
+
+    private readonly System.Windows.Forms.Timer _pulseTimer;
+    private float _pulse;
+    private IReadOnlyList<StepVisual> _steps = Array.Empty<StepVisual>();
+    private int _nextActiveIndex = -1;
+
+    public event Action<int>? StepClicked;
+
+    public CosmicRouteStepper()
+    {
+        DoubleBuffered = true;
+        Cursor = Cursors.Hand;
+        Height = 56;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+
+        _pulseTimer = new System.Windows.Forms.Timer { Interval = 45 };
+        _pulseTimer.Tick += (_, _) =>
+        {
+            if (!Visible || _steps.Count == 0)
+                return;
+            _pulse += 0.14f;
+            Invalidate();
+        };
+        _pulseTimer.Start();
+    }
+
+    public void SetSteps(IReadOnlyList<StepVisual> steps)
+    {
+        _steps = steps;
+        _nextActiveIndex = -1;
+        for (var i = 0; i < steps.Count; i++)
+        {
+            if (!steps[i].IsCompleted)
+            {
+                _nextActiveIndex = i;
+                break;
+            }
+        }
+
+        Invalidate();
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (_steps.Count == 0 || Width <= 60)
+            return;
+
+        if (_steps.Count == 1)
+        {
+            StepClicked?.Invoke(0);
+            return;
+        }
+
+        var pad = 34f;
+        var span = Width - pad * 2f;
+        var ratio = Math.Clamp((e.X - pad) / span, 0f, 1f);
+        var idx = (int)Math.Round(ratio * (_steps.Count - 1));
+        StepClicked?.Invoke(idx);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.Clear(AtlasTheme.CardBg);
+
+        if (_steps.Count == 0 || Width <= 60)
+            return;
+
+        var pad = 34f;
+        var y = 21f;
+        var span = Width - pad * 2f;
+        var stepX = _steps.Count > 1 ? span / (_steps.Count - 1) : 0f;
+
+        // Draw connecting track segments
+        for (var i = 0; i < _steps.Count - 1; i++)
+        {
+            var x1 = pad + i * stepX;
+            var x2 = pad + (i + 1) * stepX;
+            var segColor = _steps[i].IsCompleted
+                ? AtlasTheme.EvidenceColor
+                : (AtlasTheme.IsDark ? Color.FromArgb(55, 68, 92) : Color.FromArgb(203, 213, 225));
+            using var pen = new Pen(segColor, 3.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            g.DrawLine(pen, x1, y, x2, y);
+        }
+
+        var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        for (var i = 0; i < _steps.Count; i++)
+        {
+            var s = _steps[i];
+            var cx = _steps.Count == 1 ? Width * 0.5f : pad + i * stepX;
+            var isCurrent = i == _nextActiveIndex;
+
+            if (isCurrent)
+            {
+                var haloR = 13.5f + (float)Math.Sin(_pulse) * 2.8f;
+                using var halo = new SolidBrush(Color.FromArgb(55, AtlasTheme.TealAccent));
+                g.FillEllipse(halo, cx - haloR, y - haloR, haloR * 2, haloR * 2);
+            }
+
+            var r = isCurrent ? 10f : 8.5f;
+            var fill = s.IsCompleted
+                ? AtlasTheme.EvidenceColor
+                : isCurrent
+                    ? AtlasTheme.TealAccent
+                    : s.IsInProgress
+                        ? AtlasTheme.ConceptColor
+                        : AtlasTheme.CardBg;
+            var border = s.IsCompleted
+                ? AtlasTheme.EvidenceColor
+                : isCurrent
+                    ? AtlasTheme.TealAccent
+                    : AtlasTheme.TextMuted;
+
+            using var fillBrush = new SolidBrush(fill);
+            using var borderPen = new Pen(border, 2f);
+            g.FillEllipse(fillBrush, cx - r, y - r, r * 2, r * 2);
+            g.DrawEllipse(borderPen, cx - r, y - r, r * 2, r * 2);
+
+            using var numFont = new Font("Segoe UI", 7.5f, FontStyle.Bold);
+            using var numBrush = new SolidBrush(s.IsCompleted || isCurrent || s.IsInProgress ? Color.White : AtlasTheme.TextMuted);
+            g.DrawString(s.IsCompleted ? "✓" : s.Order.ToString(), numFont, numBrush, new RectangleF(cx - r, y - r, r * 2, r * 2), sf);
+
+            using var lblFont = new Font("Segoe UI", 7.25f, isCurrent ? FontStyle.Bold : FontStyle.Regular);
+            using var lblBrush = new SolidBrush(isCurrent ? AtlasTheme.TealAccent : AtlasTheme.TextMuted);
+            var labelText = s.ShortTitle.Length <= 15 ? s.ShortTitle : s.ShortTitle[..14] + "…";
+            g.DrawString(labelText, lblFont, lblBrush, new RectangleF(cx - 48, y + 13, 96, 18), sf);
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _pulseTimer.Stop();
+            _pulseTimer.Dispose();
+        }
+
+        base.Dispose(disposing);
+    }
+}
+
+/// <summary>
+/// Visual head-to-head evidence & source balance bar for Hypothesis Comparison.
+/// </summary>
+public sealed class CosmicEvidenceBalanceBar : Control
+{
+    private string _leftName = "1. Hipotez";
+    private string _rightName = "2. Hipotez";
+    private int _leftSupport;
+    private int _leftChallenge;
+    private int _leftSources;
+    private int _rightSupport;
+    private int _rightChallenge;
+    private int _rightSources;
+
+    public CosmicEvidenceBalanceBar()
+    {
+        DoubleBuffered = true;
+        Height = 46;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+    }
+
+    public void SetComparison(
+        string leftName, int leftSupport, int leftChallenge, int leftSources,
+        string rightName, int rightSupport, int rightChallenge, int rightSources)
+    {
+        _leftName = leftName;
+        _leftSupport = leftSupport;
+        _leftChallenge = leftChallenge;
+        _leftSources = leftSources;
+        _rightName = rightName;
+        _rightSupport = rightSupport;
+        _rightChallenge = rightChallenge;
+        _rightSources = rightSources;
+        Invalidate();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.Clear(AtlasTheme.CardBg);
+
+        var rect = ClientRectangle;
+        if (rect.Width < 200)
+            return;
+
+        using (var borderPen = new Pen(AtlasTheme.BorderMuted, 1f))
+            g.DrawRectangle(borderPen, 0, 0, rect.Width - 1, rect.Height - 1);
+
+        var leftScore = Math.Max(1, _leftSupport * 2 + _leftSources);
+        var rightScore = Math.Max(1, _rightSupport * 2 + _rightSources);
+        var leftRatio = (float)leftScore / (leftScore + rightScore);
+
+        var pad = 14f;
+        var barY = 26f;
+        var barW = rect.Width - pad * 2f;
+        var splitX = pad + barW * Math.Clamp(leftRatio, 0.18f, 0.82f);
+
+        using var leftFont = new Font("Segoe UI", 8.25f, FontStyle.Bold);
+        using var leftBrush = new SolidBrush(AtlasTheme.ConceptColor);
+        using var rightBrush = new SolidBrush(AtlasTheme.HypothesisColor);
+        using var mutedBrush = new SolidBrush(AtlasTheme.TextMuted);
+
+        var leftCaption = $"◀ {Short(_leftName)}  •  ✓ {_leftSupport} destek  |  ⚠ {_leftChallenge} sorgu  |  📚 {_leftSources} kaynak";
+        var rightCaption = $"📚 {_rightSources} kaynak  |  ⚠ {_rightChallenge} sorgu  |  ✓ {_rightSupport} destek  •  {Short(_rightName)} ▶";
+
+        g.DrawString(leftCaption, leftFont, leftBrush, pad, 5f);
+        var rightSf = new StringFormat { Alignment = StringAlignment.Far };
+        g.DrawString(rightCaption, leftFont, rightBrush, new RectangleF(pad, 5f, barW, 18f), rightSf);
+
+        // Balance bar
+        using (var lBar = new SolidBrush(AtlasTheme.ConceptColor))
+        using (var rBar = new SolidBrush(AtlasTheme.HypothesisColor))
+        {
+            g.FillRectangle(lBar, pad, barY, Math.Max(8f, splitX - pad - 2f), 10f);
+            g.FillRectangle(rBar, splitX + 2f, barY, Math.Max(8f, pad + barW - splitX - 2f), 10f);
+        }
+
+        // Center divider mark
+        using var divPen = new Pen(AtlasTheme.CardBg, 2f);
+        g.DrawLine(divPen, pad + barW * 0.5f, barY - 2f, pad + barW * 0.5f, barY + 12f);
+    }
+
+    private static string Short(string text) => text.Length <= 26 ? text : text[..25] + "…";
 }

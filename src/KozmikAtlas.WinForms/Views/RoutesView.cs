@@ -5,6 +5,7 @@ using KozmikAtlas.Application.DTOs;
 using KozmikAtlas.Application.Services;
 using KozmikAtlas.Domain.Enums;
 using KozmikAtlas.Domain.Strategies;
+using KozmikAtlas.WinForms.Controls;
 using KozmikAtlas.WinForms.Dialogs;
 using KozmikAtlas.WinForms.Navigation;
 using KozmikAtlas.WinForms.Theme;
@@ -30,7 +31,7 @@ public sealed class RoutesView : XtraUserControl
     private readonly TextEdit _txtCustomTitle = new();
     private readonly LabelControl _lblActivePathTitle = new();
     private readonly LabelControl _lblActivePathDesc = new();
-    private readonly ProgressBarControl _routeProgressBar = new();
+    private readonly CosmicRouteStepper _routeStepper = new();
     private readonly SimpleButton _btnSaveDraft = new();
     private readonly SimpleButton _btnEditSelected = new();
 
@@ -50,7 +51,11 @@ public sealed class RoutesView : XtraUserControl
         _progressService = progressService;
         _nav = nav;
         InitializeLayout();
-        AtlasTheme.ThemeChanged += () => BackColor = AtlasTheme.SurfaceBg;
+        AtlasTheme.ThemeChanged += () =>
+        {
+            BackColor = AtlasTheme.SurfaceBg;
+            _routeStepper.Invalidate();
+        };
         BackColor = AtlasTheme.SurfaceBg;
     }
 
@@ -166,29 +171,41 @@ public sealed class RoutesView : XtraUserControl
         grpPaths.Controls.Add(_pathsGrid);
         split.Panel1.Controls.Add(grpPaths);
 
-        // Right panel: Path Details + Progress Bar + Steps
-        var grpSteps = new GroupControl { Text = "Rota Adımları ve İlerleme", Dock = DockStyle.Fill };
-        var stepsHeader = new Panel { Dock = DockStyle.Top, Height = 104, Padding = new Padding(8) };
+        // Right panel: Path Details + Interactive Cosmic Route Stepper + Steps
+        var grpSteps = new GroupControl { Text = "Rota Adımları ve Görsel İlerleme", Dock = DockStyle.Fill };
+        var stepsHeader = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            Height = 122,
+            ColumnCount = 1,
+            RowCount = 3,
+            Padding = new Padding(8, 6, 8, 4)
+        };
+        stepsHeader.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        stepsHeader.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        stepsHeader.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        _lblActivePathTitle.Location = new Point(8, 6);
+        _lblActivePathTitle.Dock = DockStyle.Top;
         _lblActivePathTitle.Appearance.Font = AtlasTheme.SectionFont;
         _lblActivePathTitle.Text = "Bir rota seçin veya yukarıdan yeni rota üretin";
 
-        _lblActivePathDesc.Location = new Point(8, 30);
+        _lblActivePathDesc.Dock = DockStyle.Top;
         _lblActivePathDesc.AutoSizeMode = LabelAutoSizeMode.Vertical;
-        _lblActivePathDesc.Size = new Size(650, 36);
+        _lblActivePathDesc.Padding = new Padding(0, 2, 0, 4);
         _lblActivePathDesc.Appearance.Font = AtlasTheme.CaptionFont;
         _lblActivePathDesc.Appearance.ForeColor = AtlasTheme.TextMuted;
         _lblActivePathDesc.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
 
-        _routeProgressBar.Location = new Point(8, 74);
-        _routeProgressBar.Size = new Size(640, 20);
-        _routeProgressBar.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-        _routeProgressBar.Properties.Maximum = 100;
-        _routeProgressBar.Properties.ShowTitle = true;
-        _routeProgressBar.Properties.PercentView = true;
+        _routeStepper.Dock = DockStyle.Fill;
+        _routeStepper.StepClicked += idx =>
+        {
+            if (idx >= 0 && idx < _stepsView.RowCount)
+                _stepsView.FocusedRowHandle = idx;
+        };
 
-        stepsHeader.Controls.AddRange(new Control[] { _lblActivePathTitle, _lblActivePathDesc, _routeProgressBar });
+        stepsHeader.Controls.Add(_lblActivePathTitle, 0, 0);
+        stepsHeader.Controls.Add(_lblActivePathDesc, 0, 1);
+        stepsHeader.Controls.Add(_routeStepper, 0, 2);
 
         var stepButtons = new Panel { Dock = DockStyle.Bottom, Height = 42, Padding = new Padding(6) };
 
@@ -428,7 +445,17 @@ public sealed class RoutesView : XtraUserControl
 
         var completedCount = detail.Steps.Count(s => s.ProgressStatus == ProgressStatus.Completed);
         var pct = detail.Steps.Count == 0 ? 0 : (int)Math.Round(completedCount * 100.0 / detail.Steps.Count);
-        _routeProgressBar.EditValue = pct;
+        _lblActivePathDesc.Text = $"{detail.Description}  •  Strateji: {detail.StrategyName}  •  {completedCount}/{detail.Steps.Count} tamamlandı (%{pct})  •  ~{detail.EstimatedMinutes} dk";
+
+        _routeStepper.SetSteps(detail.Steps
+            .OrderBy(s => s.StepOrder)
+            .Select(s => new CosmicRouteStepper.StepVisual(
+                s.NodeId,
+                s.StepOrder,
+                s.NodeTitle,
+                s.ProgressStatus == ProgressStatus.Completed,
+                s.ProgressStatus == ProgressStatus.InProgress))
+            .ToList());
 
         var stepRows = detail.Steps.Select(s => new StepRow(
             s.NodeId,

@@ -82,6 +82,40 @@ public sealed class AiGuideAndArchitectureTests : IDisposable
     }
 
     [Fact]
+    public async Task GeminiModelCatalog_Upgrades_Legacy_Models_And_Parses_Live_Model_List()
+    {
+        Assert.Equal(GeminiModelCatalog.DefaultModel, GeminiModelCatalog.NormalizeOrUpgradeModel(""));
+        Assert.Equal(GeminiModelCatalog.DefaultModel, GeminiModelCatalog.NormalizeOrUpgradeModel("gemini-2.0-flash"));
+        Assert.Equal(GeminiModelCatalog.DefaultModel, GeminiModelCatalog.NormalizeOrUpgradeModel("gemini-1.5-pro"));
+        Assert.Equal("gemini-3.1-pro-preview", GeminiModelCatalog.NormalizeOrUpgradeModel("gemini-3.1-pro-preview"));
+        Assert.Equal("gemini-2.5-flash", GeminiModelCatalog.NormalizeOrUpgradeModel("gemini-2.5-flash"));
+
+        const string sampleJson = """
+        {
+          "models": [
+            { "name": "models/gemini-2.0-flash", "supportedGenerationMethods": ["generateContent"] },
+            { "name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"] },
+            { "name": "models/gemini-3-flash-preview", "supportedGenerationMethods": ["generateContent"] },
+            { "name": "models/gemini-3.1-pro-preview", "supportedGenerationMethods": ["generateContent"] },
+            { "name": "models/gemini-embedding-001", "supportedGenerationMethods": ["embedContent"] }
+          ]
+        }
+        """;
+
+        var parsed = GeminiAiTextGenerator.ExtractAvailableGeminiModels(sampleJson);
+        Assert.Contains("gemini-3.1-pro-preview", parsed);
+        Assert.Contains("gemini-3-flash-preview", parsed);
+        Assert.Contains("gemini-2.5-flash", parsed);
+        Assert.DoesNotContain("gemini-2.0-flash", parsed);
+        Assert.DoesNotContain("gemini-embedding-001", parsed);
+
+        var generator = _sp.GetRequiredService<IAiTextGenerator>();
+        var emptyRes = await generator.ListAvailableModelsAsync("");
+        Assert.False(emptyRes.IsSuccess);
+        Assert.NotEmpty(emptyRes.Models);
+    }
+
+    [Fact]
     public void FileAppLogger_Redacts_Gemini_ApiKeys_From_Logs()
     {
         var paths = new LocalDataPaths(_tempRoot);

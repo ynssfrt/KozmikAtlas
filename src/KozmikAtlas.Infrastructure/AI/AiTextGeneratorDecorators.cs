@@ -49,6 +49,15 @@ public sealed class LoggingAiTextGeneratorDecorator : IAiTextGenerator
         _logger.Info($"AI bağlantı testi ({ProviderName}/{result.ModelUsed}): {(result.IsSuccess ? "BAŞARILI" : "BAŞARISIZ")} ({result.ElapsedMilliseconds} ms)");
         return result;
     }
+
+    public async Task<AiModelsListResult> ListAvailableModelsAsync(
+        string apiKey,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _inner.ListAvailableModelsAsync(apiKey, cancellationToken);
+        _logger.Info($"AI model listesi sorgusu ({ProviderName}): {(result.IsSuccess ? $"{result.Models.Count} model" : "BAŞARISIZ")}");
+        return result;
+    }
 }
 
 /// <summary>
@@ -93,6 +102,11 @@ public sealed class CachingAiTextGeneratorDecorator : IAiTextGenerator
         AiSettingsDto settingsToTest,
         CancellationToken cancellationToken = default) =>
         _inner.TestConnectionAsync(settingsToTest, cancellationToken);
+
+    public Task<AiModelsListResult> ListAvailableModelsAsync(
+        string apiKey,
+        CancellationToken cancellationToken = default) =>
+        _inner.ListAvailableModelsAsync(apiKey, cancellationToken);
 
     private sealed record CacheEntry(AiGeneratorResult Result, DateTime StoredAtUtc);
 }
