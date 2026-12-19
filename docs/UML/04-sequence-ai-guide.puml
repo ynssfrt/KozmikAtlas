@@ -5,13 +5,13 @@ autonumber
 actor Gezgin
 boundary "AiGuideView" as UI
 control "IAtlasFacade / AiGuideService" as App
-interface "IKnowledgeRepository" as Repo
+participant "IKnowledgeRepository" as Repo <<Interface>>
 participant "CachingAiTextGeneratorDecorator" as Cache <<Decorator>>
 participant "LoggingAiTextGeneratorDecorator" as LogDec <<Decorator>>
 participant "GeminiAiTextGenerator" as Adapter <<Adapter>>
 participant "ExplorationEventBus" as Bus <<Observer>>
 entity "AtlasDbContext / SQLite" as DB
-cloud "Google Gemini API\n(generativelanguage.googleapis.com)" as API
+participant "Google Gemini API\n(generativelanguage.googleapis.com)" as API <<Cloud>>
 
 Gezgin -> UI: Bağlam düğümü seçip soru / takip sorusu sor\n(veya HypothesisCompareView -> Gemini ile Sentezle)
 UI -> App: ExplainWithHistoryAsync(nodeId, question, history, ct)\n[veya SynthesizeHypothesesAsync(leftId, rightId, ct)]
