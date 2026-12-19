@@ -151,6 +151,21 @@ public sealed class GeminiAiTextGenerator : IAiTextGenerator
                         JsonSerializer.Serialize(payload),
                         attemptCts.Token);
 
+                    // If a newer Gemini model rejects thinkingConfig with HTTP 400, retry once with plain generationConfig
+                    if (statusCode == HttpStatusCode.BadRequest)
+                    {
+                        var plainPayload = new
+                        {
+                            contents = payload.contents,
+                            generationConfig = new { temperature = 1.0, maxOutputTokens = 128 }
+                        };
+                        (statusCode, responseBody) = await PostGenerateWithRetryAsync(
+                            endpoint,
+                            settingsToTest.ApiKey.Trim(),
+                            JsonSerializer.Serialize(plainPayload),
+                            attemptCts.Token);
+                    }
+
                     lastStatus = statusCode;
                     lastBody = responseBody;
 
@@ -273,6 +288,22 @@ public sealed class GeminiAiTextGenerator : IAiTextGenerator
                         settings.ApiKey,
                         JsonSerializer.Serialize(payload),
                         attemptCts.Token);
+
+                    // If a model rejects thinkingConfig with HTTP 400, retry once with plain generationConfig
+                    if (statusCode == HttpStatusCode.BadRequest)
+                    {
+                        var plainPayload = new
+                        {
+                            systemInstruction,
+                            contents,
+                            generationConfig = new { temperature = 1.0, maxOutputTokens = 2048 }
+                        };
+                        (statusCode, responseBody) = await PostGenerateWithRetryAsync(
+                            endpoint,
+                            settings.ApiKey,
+                            JsonSerializer.Serialize(plainPayload),
+                            attemptCts.Token);
+                    }
 
                     lastStatus = statusCode;
                     lastBody = responseBody;
@@ -614,14 +645,13 @@ public sealed class GeminiAiTextGenerator : IAiTextGenerator
 
         if (isGemini3OrNewer)
         {
-            // Google recommends temperature=1.0 and explicit thinkingLevel on Gemini 3+ models
-            // to avoid stalling/timeouts on fast prompts. Pro supports LOW+, Flash supports MINIMAL+.
-            var level = isConnectionTest && !isPro ? "MINIMAL" : "LOW";
+            // Google recommends temperature=1.0 and thinkingLevel="LOW" across all Gemini 3+ tiers
+            // (Flash, Flash-Lite, and Pro) for fast, reliable responses without 400 errors.
             return new
             {
                 temperature = 1.0,
                 maxOutputTokens = isConnectionTest ? 128 : 2048,
-                thinkingConfig = new { thinkingLevel = level }
+                thinkingConfig = new { thinkingLevel = "LOW" }
             };
         }
 
