@@ -59,19 +59,21 @@ public sealed class AiSettingsDialog : XtraForm
 
         _chkShowKey.Text = "Anahtarı göster";
         _chkShowKey.Location = new Point(168, 110);
+        _chkShowKey.Size = new Size(165, 22);
+        _chkShowKey.Properties.AutoWidth = true;
         _chkShowKey.CheckedChanged += (_, _) => _txtApiKey.Properties.UseSystemPasswordChar = !_chkShowKey.Checked;
 
         var lblModel = new LabelControl { Text = "Gemini Modeli:", Location = new Point(16, 146) };
         lblModel.Appearance.Font = AtlasTheme.BoldBodyFont;
 
         _cmbModel.Location = new Point(168, 142);
-        _cmbModel.Size = new Size(230, 26);
+        _cmbModel.Size = new Size(224, 26);
         _cmbModel.Properties.Items.AddRange(GeminiModelCatalog.CuratedModels.Cast<object>().ToArray());
 
-        _btnFetchModels.Text = "↻ Modelleri Getir";
-        _btnFetchModels.Location = new Point(406, 141);
-        _btnFetchModels.Size = new Size(144, 28);
-        _btnFetchModels.ToolTip = "API anahtarınızla Google Gemini'deki güncel modelleri otomatik listeler";
+        _btnFetchModels.Text = "↻  Modelleri Getir";
+        _btnFetchModels.Location = new Point(400, 141);
+        _btnFetchModels.Size = new Size(150, 28);
+        _btnFetchModels.ToolTip = "API anahtarınızla Google Gemini'deki en güncel 3 sohbet modelini otomatik listeler";
         _btnFetchModels.Click += async (_, _) => await FetchLiveModelsAsync();
 
         var lblTimeout = new LabelControl { Text = "Zaman Aşımı (sn):", Location = new Point(16, 184) };
@@ -84,9 +86,9 @@ public sealed class AiSettingsDialog : XtraForm
         _spnTimeout.Properties.IsFloatValue = false;
         _spnTimeout.Value = 30;
 
-        _btnTest.Text = "⚡ Bağlantıyı Test Et";
+        _btnTest.Text = "⚡  Bağlantıyı Test Et";
         _btnTest.Location = new Point(274, 179);
-        _btnTest.Size = new Size(155, 28);
+        _btnTest.Size = new Size(168, 28);
         _btnTest.Appearance.BackColor = Color.FromArgb(13, 122, 122);
         _btnTest.Appearance.ForeColor = Color.White;
         _btnTest.Appearance.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);

@@ -95,18 +95,30 @@ public sealed class AiGuideAndArchitectureTests : IDisposable
           "models": [
             { "name": "models/gemini-2.0-flash", "supportedGenerationMethods": ["generateContent"] },
             { "name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"] },
+            { "name": "models/gemini-2.5-flash-lite", "supportedGenerationMethods": ["generateContent"] },
+            { "name": "models/gemini-2.5-pro", "supportedGenerationMethods": ["generateContent"] },
             { "name": "models/gemini-3-flash-preview", "supportedGenerationMethods": ["generateContent"] },
             { "name": "models/gemini-3.1-pro-preview", "supportedGenerationMethods": ["generateContent"] },
+            { "name": "models/gemini-3.1-flash-lite-preview", "supportedGenerationMethods": ["generateContent"] },
+            { "name": "models/gemini-4-hydrogen", "supportedGenerationMethods": ["generateContent"] },
+            { "name": "models/nano-banana-pro-preview", "supportedGenerationMethods": ["generateContent"] },
+            { "name": "models/gemini-3.1-flash-image-preview", "supportedGenerationMethods": ["generateContent"] },
+            { "name": "models/gemini-2.5-computer-use-preview", "supportedGenerationMethods": ["generateContent"] },
             { "name": "models/gemini-embedding-001", "supportedGenerationMethods": ["embedContent"] }
           ]
         }
         """;
 
         var parsed = GeminiAiTextGenerator.ExtractAvailableGeminiModels(sampleJson);
-        Assert.Contains("gemini-3.1-pro-preview", parsed);
-        Assert.Contains("gemini-3-flash-preview", parsed);
-        Assert.Contains("gemini-2.5-flash", parsed);
+        Assert.Equal(3, parsed.Count);
+        Assert.Equal("gemini-3-flash-preview", parsed[0]);
+        Assert.Equal("gemini-3.1-pro-preview", parsed[1]);
+        Assert.Equal("gemini-3.1-flash-lite-preview", parsed[2]);
         Assert.DoesNotContain("gemini-2.0-flash", parsed);
+        Assert.DoesNotContain("gemini-4-hydrogen", parsed);
+        Assert.DoesNotContain("nano-banana-pro-preview", parsed);
+        Assert.DoesNotContain("gemini-3.1-flash-image-preview", parsed);
+        Assert.DoesNotContain("gemini-2.5-computer-use-preview", parsed);
         Assert.DoesNotContain("gemini-embedding-001", parsed);
 
         var generator = _sp.GetRequiredService<IAiTextGenerator>();

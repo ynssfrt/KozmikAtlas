@@ -335,19 +335,17 @@ public sealed record AiModelsListResult(
 public static class GeminiModelCatalog
 {
     public const string DefaultModel = "gemini-3-flash-preview";
+    public const string StableFallbackModel = "gemini-2.5-flash";
 
     public static readonly IReadOnlyList<string> CuratedModels = new[]
     {
         "gemini-3-flash-preview",
         "gemini-3.1-pro-preview",
-        "gemini-3.1-flash-lite-preview",
-        "gemini-2.5-flash",
-        "gemini-2.5-pro",
-        "gemini-2.5-flash-lite"
+        "gemini-2.5-flash"
     };
 
     /// <summary>
-    /// Ensures a valid Gemini model ID and upgrades deprecated 1.5 / 2.0 model names to the latest default.
+    /// Ensures a valid Gemini model ID and upgrades deprecated or non-chat model names to the latest default.
     /// </summary>
     public static string NormalizeOrUpgradeModel(string? modelName)
     {
@@ -357,7 +355,10 @@ public static class GeminiModelCatalog
         var trimmed = modelName.Trim();
         if (trimmed.StartsWith("gemini-1.", StringComparison.OrdinalIgnoreCase) ||
             trimmed.StartsWith("gemini-2.0", StringComparison.OrdinalIgnoreCase) ||
-            trimmed.Equals("gemini-pro", StringComparison.OrdinalIgnoreCase))
+            trimmed.Equals("gemini-pro", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Contains("banana", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Contains("image", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Contains("embedding", StringComparison.OrdinalIgnoreCase))
         {
             return DefaultModel;
         }
