@@ -125,6 +125,30 @@ public sealed class AiGuideAndArchitectureTests : IDisposable
         var emptyRes = await generator.ListAvailableModelsAsync("");
         Assert.False(emptyRes.IsSuccess);
         Assert.NotEmpty(emptyRes.Models);
+
+        // Verify Gemini 3+ config uses thinkingLevel and skips thought parts in responses
+        var g3Json = System.Text.Json.JsonSerializer.Serialize(GeminiAiTextGenerator.BuildGenerationConfig("gemini-3.8-flash", isConnectionTest: true));
+        Assert.Contains("\"thinkingLevel\":\"MINIMAL\"", g3Json);
+        Assert.Contains("\"temperature\":1", g3Json);
+
+        var g3ProJson = System.Text.Json.JsonSerializer.Serialize(GeminiAiTextGenerator.BuildGenerationConfig("gemini-3.1-pro-preview", isConnectionTest: true));
+        Assert.Contains("\"thinkingLevel\":\"LOW\"", g3ProJson);
+
+        const string thoughtResponse = """
+        {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  { "thought": true, "text": "Internal reasoning..." },
+                  { "text": "Hazır" }
+                ]
+              }
+            }
+          ]
+        }
+        """;
+        Assert.Equal("Hazır", GeminiAiTextGenerator.ExtractCandidateText(thoughtResponse));
     }
 
     [Fact]

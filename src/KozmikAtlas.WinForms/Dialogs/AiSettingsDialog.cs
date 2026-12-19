@@ -201,6 +201,13 @@ public sealed class AiSettingsDialog : XtraForm
         try
         {
             var result = await _aiGenerator.TestConnectionAsync(BuildCurrentDto());
+            if (result.IsSuccess && !string.IsNullOrWhiteSpace(result.ModelUsed))
+            {
+                _cmbModel.Text = result.ModelUsed;
+                if (!_cmbModel.Properties.Items.Contains(result.ModelUsed))
+                    _cmbModel.Properties.Items.Insert(0, result.ModelUsed);
+            }
+
             _lblTestResult.Appearance.ForeColor = result.IsSuccess ? AtlasTheme.EvidenceColor : AtlasTheme.HypothesisColor;
             _lblTestResult.Text = result.IsSuccess ? $"✓ {result.Message}" : $"⚠ {result.Message}";
         }

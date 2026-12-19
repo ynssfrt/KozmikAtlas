@@ -109,65 +109,93 @@ public sealed class GeminiAiTextGenerator : IAiTextGenerator
         }
 
         var sw = Stopwatch.StartNew();
-        var endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent";
-        var payload = new
-        {
-            contents = new[]
-            {
-                new { role = "user", parts = new[] { new { text = "Yalnızca 'Hazır' yaz." } } }
-            },
-            generationConfig = new { temperature = 0.0, maxOutputTokens = 128 }
-        };
+        var perAttemptTimeoutSec = Math.Clamp(settingsToTest.TimeoutSeconds, 8, 15);
 
-        var timeout = settingsToTest.TimeoutSeconds is < 5 or > 120 ? 15 : settingsToTest.TimeoutSeconds;
-        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutCts.CancelAfter(TimeSpan.FromSeconds(timeout));
+        // Build candidate list: selected model first, then fast stable fallbacks if overloaded / timed out / quota-limited
+        var modelsToTry = new List<string> { model };
+        foreach (var fb in new[] { GeminiModelCatalog.StableFallbackModel, "gemini-2.5-flash-lite" })
+        {
+            if (!modelsToTry.Contains(fb, StringComparer.OrdinalIgnoreCase))
+                modelsToTry.Add(fb);
+        }
+
+        HttpStatusCode lastStatus = HttpStatusCode.ServiceUnavailable;
+        string lastBody = string.Empty;
+        string lastModel = model;
+        bool timedOut = false;
 
         try
         {
-            var payloadJson = JsonSerializer.Serialize(payload);
-            var (statusCode, responseBody) = await PostGenerateWithRetryAsync(
-                endpoint,
-                settingsToTest.ApiKey.Trim(),
-                payloadJson,
-                timeoutCts.Token);
-
-            var testedModel = model;
-            var usedFallback = false;
-            if (statusCode == HttpStatusCode.ServiceUnavailable &&
-                !string.Equals(model, GeminiModelCatalog.StableFallbackModel, StringComparison.OrdinalIgnoreCase))
+            for (var i = 0; i < modelsToTry.Count; i++)
             {
-                testedModel = GeminiModelCatalog.StableFallbackModel;
-                usedFallback = true;
-                var fallbackEndpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(testedModel)}:generateContent";
-                (statusCode, responseBody) = await PostGenerateWithRetryAsync(
-                    fallbackEndpoint,
-                    settingsToTest.ApiKey.Trim(),
-                    payloadJson,
-                    timeoutCts.Token);
+                var candidate = modelsToTry[i];
+                lastModel = candidate;
+                var endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(candidate)}:generateContent";
+                var payload = new
+                {
+                    contents = new[]
+                    {
+                        new { role = "user", parts = new[] { new { text = "Yalnızca 'Hazır' yaz." } } }
+                    },
+                    generationConfig = BuildGenerationConfig(candidate, isConnectionTest: true)
+                };
+
+                using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                attemptCts.CancelAfter(TimeSpan.FromSeconds(perAttemptTimeoutSec));
+
+                try
+                {
+                    var (statusCode, responseBody) = await PostGenerateWithRetryAsync(
+                        endpoint,
+                        settingsToTest.ApiKey.Trim(),
+                        JsonSerializer.Serialize(payload),
+                        attemptCts.Token);
+
+                    lastStatus = statusCode;
+                    lastBody = responseBody;
+
+                    if ((int)statusCode is >= 200 and < 300)
+                    {
+                        sw.Stop();
+                        var msg = i == 0
+                            ? $"Bağlantı başarılı! Google Gemini ({candidate}) {sw.ElapsedMilliseconds} ms içinde yanıt verdi."
+                            : $"Bağlantı başarılı! '{model}' geçici yoğun/kotalı olduğu için '{candidate}' seçildi ({sw.ElapsedMilliseconds} ms). 'Kaydet'e basarak kaydedin.";
+                        return new AiConnectionTestResult(true, msg, candidate, sw.ElapsedMilliseconds);
+                    }
+
+                    // Do not fallback on invalid API key (401/403)
+                    if (statusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+                        break;
+
+                    // Fallback on 503 (overloaded), 429 (quota on specific model e.g. Pro), or 404 (unavailable model)
+                    if (statusCode is not (HttpStatusCode.ServiceUnavailable or HttpStatusCode.TooManyRequests or HttpStatusCode.NotFound))
+                        break;
+
+                    _logger.Warn($"Bağlantı testinde '{candidate}' HTTP {(int)statusCode} döndürdü; sonraki kararlı model deneniyor.");
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    timedOut = true;
+                    _logger.Warn($"Bağlantı testinde '{candidate}' {perAttemptTimeoutSec} sn içinde yanıt vermedi; sonraki kararlı model deneniyor.");
+                }
             }
 
             sw.Stop();
-
-            if ((int)statusCode is >= 200 and < 300)
+            if (timedOut && lastStatus == HttpStatusCode.ServiceUnavailable && string.IsNullOrEmpty(lastBody))
             {
-                var msg = usedFallback
-                    ? $"Bağlantı başarılı! API anahtarınız doğrulandı ('{model}' anlık yoğun olduğu için kararlı yedek '{testedModel}' {sw.ElapsedMilliseconds} ms içinde yanıt verdi)."
-                    : $"Bağlantı başarılı! Google Gemini ({testedModel}) {sw.ElapsedMilliseconds} ms içinde yanıt verdi.";
-                return new AiConnectionTestResult(true, msg, testedModel, sw.ElapsedMilliseconds);
+                return new AiConnectionTestResult(
+                    false,
+                    $"Google Gemini modelleri {perAttemptTimeoutSec} sn içinde yanıt vermedi. İnternet/VPN ayarınızı kontrol edip tekrar deneyin.",
+                    lastModel,
+                    sw.ElapsedMilliseconds);
             }
 
-            var mapped = MapHttpError(statusCode, testedModel, responseBody);
+            var mapped = MapHttpError(lastStatus, lastModel, lastBody);
             return new AiConnectionTestResult(
                 false,
-                mapped.UserFriendlyError ?? $"HTTP {(int)statusCode} hatası.",
-                testedModel,
+                mapped.UserFriendlyError ?? $"HTTP {(int)lastStatus} hatası.",
+                lastModel,
                 sw.ElapsedMilliseconds);
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            sw.Stop();
-            return new AiConnectionTestResult(false, $"Bağlantı {timeout} sn içinde zaman aşımına uğradı.", model, sw.ElapsedMilliseconds);
         }
         catch (HttpRequestException ex)
         {
@@ -194,73 +222,93 @@ public sealed class GeminiAiTextGenerator : IAiTextGenerator
                 model);
         }
 
-        var endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent";
         var contents = BuildGeminiContents(context);
-
-        var payload = new
+        var systemInstruction = new
         {
-            systemInstruction = new
+            parts = new[]
             {
-                parts = new[]
+                new
                 {
-                    new
-                    {
-                        text = "Sen Kozmik Atlas masaüstü uygulamasının bilimsel keşif rehberisin. " +
-                               "Türkçe, anlaşılır, merak uyandıran ama bilimsel dürüstlüğü koruyan bir dille yanıt ver. " +
-                               "SANA VERİLEN KAYNAKLAR DIŞINDA YENİ KAYNAK VEYA URL UYDURMA. " +
-                               "Kesinleşmiş bilimsel olgularla hipotezleri ve açık soruları birbirine karıştırma. " +
-                               "Yanıtını şu 3 kısa başlıkla düzenle:\n" +
-                               "1. Bilinenler ve Açıklama\n" +
-                               "2. Belirsizlikler ve Açık Noktalar\n" +
-                               "3. Merak Uyandıran 2–3 Takip Sorusu"
-                    }
+                    text = "Sen Kozmik Atlas masaüstü uygulamasının bilimsel keşif rehberisin. " +
+                           "Türkçe, anlaşılır, merak uyandıran ama bilimsel dürüstlüğü koruyan bir dille yanıt ver. " +
+                           "SANA VERİLEN KAYNAKLAR DIŞINDA YENİ KAYNAK VEYA URL UYDURMA. " +
+                           "Kesinleşmiş bilimsel olgularla hipotezleri ve açık soruları birbirine karıştırma. " +
+                           "Yanıtını şu 3 kısa başlıkla düzenle:\n" +
+                           "1. Bilinenler ve Açıklama\n" +
+                           "2. Belirsizlikler ve Açık Noktalar\n" +
+                           "3. Merak Uyandıran 2–3 Takip Sorusu"
                 }
-            },
-            contents,
-            generationConfig = new
-            {
-                temperature = 0.4,
-                maxOutputTokens = 2048
             }
         };
 
-        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutCts.CancelAfter(TimeSpan.FromSeconds(settings.TimeoutSeconds));
+        var modelsToTry = new List<string> { model };
+        if (!modelsToTry.Contains(GeminiModelCatalog.StableFallbackModel, StringComparer.OrdinalIgnoreCase))
+            modelsToTry.Add(GeminiModelCatalog.StableFallbackModel);
+
+        HttpStatusCode lastStatus = HttpStatusCode.ServiceUnavailable;
+        string lastBody = string.Empty;
+        string lastModel = model;
 
         try
         {
-            var payloadJson = JsonSerializer.Serialize(payload);
-            var (statusCode, responseBody) = await PostGenerateWithRetryAsync(endpoint, settings.ApiKey, payloadJson, timeoutCts.Token);
-
-            // If a preview/busy model is temporarily overloaded (HTTP 503), gracefully fall back to stable Flash
-            var usedModel = model;
-            if (statusCode == HttpStatusCode.ServiceUnavailable &&
-                !string.Equals(model, GeminiModelCatalog.StableFallbackModel, StringComparison.OrdinalIgnoreCase))
+            for (var i = 0; i < modelsToTry.Count; i++)
             {
-                _logger.Warn($"'{model}' yoğunluk nedeniyle 503 döndürdü; kararlı yedek modele ({GeminiModelCatalog.StableFallbackModel}) geçiliyor.");
-                usedModel = GeminiModelCatalog.StableFallbackModel;
-                var fallbackEndpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(usedModel)}:generateContent";
-                (statusCode, responseBody) = await PostGenerateWithRetryAsync(fallbackEndpoint, settings.ApiKey, payloadJson, timeoutCts.Token);
+                var candidate = modelsToTry[i];
+                lastModel = candidate;
+                var endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(candidate)}:generateContent";
+                var payload = new
+                {
+                    systemInstruction,
+                    contents,
+                    generationConfig = BuildGenerationConfig(candidate, isConnectionTest: false)
+                };
+
+                using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                attemptCts.CancelAfter(TimeSpan.FromSeconds(settings.TimeoutSeconds));
+
+                try
+                {
+                    var (statusCode, responseBody) = await PostGenerateWithRetryAsync(
+                        endpoint,
+                        settings.ApiKey,
+                        JsonSerializer.Serialize(payload),
+                        attemptCts.Token);
+
+                    lastStatus = statusCode;
+                    lastBody = responseBody;
+
+                    if ((int)statusCode is >= 200 and < 300)
+                    {
+                        var text = ExtractCandidateText(responseBody);
+                        if (string.IsNullOrWhiteSpace(text))
+                        {
+                            return new AiGeneratorResult(
+                                false,
+                                null,
+                                "EMPTY_RESPONSE",
+                                "Gemini servisinden boş yanıt döndü. Lütfen sorunuzu biraz daha açık yazarak yeniden deneyin.",
+                                candidate);
+                        }
+
+                        return new AiGeneratorResult(true, text, null, null, candidate);
+                    }
+
+                    if (statusCode is HttpStatusCode.ServiceUnavailable or HttpStatusCode.TooManyRequests && i + 1 < modelsToTry.Count)
+                    {
+                        _logger.Warn($"'{candidate}' HTTP {(int)statusCode} döndürdü; kararlı yedek modele ({modelsToTry[i + 1]}) geçiliyor.");
+                        continue;
+                    }
+
+                    _logger.Warn($"Gemini API HTTP {(int)statusCode} döndürdü (model: {candidate}).");
+                    return MapHttpError(statusCode, candidate, responseBody);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && i + 1 < modelsToTry.Count)
+                {
+                    _logger.Warn($"'{candidate}' zaman aşımına uğradı; kararlı yedek modele ({modelsToTry[i + 1]}) geçiliyor.");
+                }
             }
 
-            if ((int)statusCode is < 200 or >= 300)
-            {
-                _logger.Warn($"Gemini API HTTP {(int)statusCode} döndürdü (model: {usedModel}).");
-                return MapHttpError(statusCode, usedModel, responseBody);
-            }
-
-            var text = ExtractCandidateText(responseBody);
-            if (string.IsNullOrWhiteSpace(text))
-            {
-                return new AiGeneratorResult(
-                    false,
-                    null,
-                    "EMPTY_RESPONSE",
-                    "Gemini servisinden boş yanıt döndü. Lütfen sorunuzu biraz daha açık yazarak yeniden deneyin.",
-                    usedModel);
-            }
-
-            return new AiGeneratorResult(true, text, null, null, usedModel);
+            return MapHttpError(lastStatus, lastModel, lastBody);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -270,7 +318,7 @@ public sealed class GeminiAiTextGenerator : IAiTextGenerator
                 null,
                 "TIMEOUT",
                 $"Gemini servisi {settings.TimeoutSeconds} saniye içinde yanıt vermedi. İnternet bağlantınızı kontrol edip yeniden deneyebilirsiniz.",
-                model);
+                lastModel);
         }
         catch (HttpRequestException ex)
         {
@@ -280,7 +328,7 @@ public sealed class GeminiAiTextGenerator : IAiTextGenerator
                 null,
                 "NETWORK_ERROR",
                 "Gemini sunucusuna bağlanılamadı. İnternet bağlantınızı kontrol edin; temel keşif özellikleri çevrimdışı çalışmaya devam eder.",
-                model);
+                lastModel);
         }
     }
 
@@ -557,7 +605,44 @@ public sealed class GeminiAiTextGenerator : IAiTextGenerator
         return null;
     }
 
-    private static string? ExtractCandidateText(string json)
+    public static object BuildGenerationConfig(string model, bool isConnectionTest)
+    {
+        var isGemini3OrNewer =
+            model.StartsWith("gemini-3", StringComparison.OrdinalIgnoreCase) ||
+            model.StartsWith("gemini-4", StringComparison.OrdinalIgnoreCase);
+        var isPro = model.Contains("-pro", StringComparison.OrdinalIgnoreCase);
+
+        if (isGemini3OrNewer)
+        {
+            // Google recommends temperature=1.0 and explicit thinkingLevel on Gemini 3+ models
+            // to avoid stalling/timeouts on fast prompts. Pro supports LOW+, Flash supports MINIMAL+.
+            var level = isConnectionTest && !isPro ? "MINIMAL" : "LOW";
+            return new
+            {
+                temperature = 1.0,
+                maxOutputTokens = isConnectionTest ? 128 : 2048,
+                thinkingConfig = new { thinkingLevel = level }
+            };
+        }
+
+        if (model.StartsWith("gemini-2.5", StringComparison.OrdinalIgnoreCase) && !isPro)
+        {
+            return new
+            {
+                temperature = isConnectionTest ? 0.2 : 0.4,
+                maxOutputTokens = isConnectionTest ? 64 : 2048,
+                thinkingConfig = new { thinkingBudget = isConnectionTest ? 0 : 256 }
+            };
+        }
+
+        return new
+        {
+            temperature = isConnectionTest ? 0.2 : 0.4,
+            maxOutputTokens = isConnectionTest ? 256 : 2048
+        };
+    }
+
+    public static string? ExtractCandidateText(string json)
     {
         using var doc = JsonDocument.Parse(json);
         if (!doc.RootElement.TryGetProperty("candidates", out var candidates) ||
@@ -578,6 +663,13 @@ public sealed class GeminiAiTextGenerator : IAiTextGenerator
         var sb = new StringBuilder();
         foreach (var part in parts.EnumerateArray())
         {
+            // Skip internal model thought blocks so only the clean user-facing answer is returned
+            if (part.TryGetProperty("thought", out var thoughtProp) &&
+                thoughtProp.ValueKind == JsonValueKind.True)
+            {
+                continue;
+            }
+
             if (part.TryGetProperty("text", out var textProp) && textProp.ValueKind == JsonValueKind.String)
                 sb.AppendLine(textProp.GetString());
         }
